@@ -1,0 +1,8 @@
+# 运行时数据与本地密钥，绝不提交
+.mw/
+components/*
+!components/.gitignore
+*.secret.env
+*.log
+node_modules/
+.DS_Store
