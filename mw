@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# mw —— 中间件清单 / 环境变量 / 密钥 管理工具
+set -euo pipefail
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+exec node "$HERE/bin/mw.js" "$@"
