@@ -1,0 +1,23 @@
+# mw 配置
+# 改完保存即生效（部分项需要重启 mw ui）
+
+# 数据根目录（相对本文件所在目录）
+store_dir: components
+
+# 漂移状态的基准环境：某环境与它不一致就标为「漂移」
+baseline_env: prod
+
+# 密钥后端：指向你**现有的**密钥文件，不需要迁移、不需要改造格式
+# 格式支持 kv / json / plain，或 auto（自动嗅探）
+secret:
+  file: ~/secrets.txt
+  format: auto
+
+# 环境列表（界面上的标签和筛选用）
+envs:
+  - name: prod
+    color: red
+  - name: dev
+    color: green
+  - name: test
+    color: yellow
