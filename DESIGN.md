@@ -1298,3 +1298,103 @@ WORKER_QUEUE_URL=redis://:明文密码@10.0.3.11:6379/1
 
 三种关系，三种语气：
 
+| 关系 | 是什么 | 语气 |
+|---|---|---|
+| **引用** | `@secret:REF` | 正常。密码改了自动跟着变 |
+| **内嵌当前值** | 连接串里是**现在**的密码 | 提醒。现在能用，但脆 —— 不会跟着变 |
+| **内嵌旧值** | 连接串里是**过去**的密码 | **警报**。已经坏了 |
+
+严重程度不同，语气就得不同。全用红字，等于全都不红。
+
+安全约束：只给**引用名**和**键名**，不给任何密码。
+「这行过期了」这个结论要报出来，但报出来的是**哪一行**，不是**那个密码**。
+
+### API 一览（新增部分加 ★）
+
+| 方法 | 路径 | 作用 |
+|---|---|---|
+| GET | `/api/credentials` | ★ 所有连接条目（地址 / 用户 / 密码状态） |
+| POST | `/api/components/:slug/envs/:env/entries` | ★ 新增连接条目（自动推断变量名） |
+| DELETE | `/api/components/:slug/envs/:env/entries/:label` | ★ 删除条目（可选连带删变量） |
+| GET | `/api/secrets/reuse` | ★ 密码复用分组（按 HMAC 指纹） |
+| GET | `/api/components/:slug/envs/:env/versions` | ★ 版本列表 |
+| GET | `/api/components/:slug/envs/:env/versions/:id` | ★ 某一版全文（只读视图） |
+| GET | `/api/components/:slug/envs/:env/versions/diff?from=&to=` | ★ 两版对比（服务端解算密钥） |
+| POST | `/api/components/:slug/envs/:env/rollback` | ★ 回滚到某一版（追加为新版本） |
+| GET/PATCH | `/api/components/:slug/envs/:env/schema` | ★ schema 版本线 |
+| POST | `/api/secrets/history/reveal` | ★ 取历史某版的密钥明文（单次、限时） |
+| GET | `/api/history/stats` | ★ 历史统计 |
+| POST | `/api/history/clear` | ★ 清空历史 |
+| POST | `/api/components/:slug/envs/:env/patch/preview` | ★★ 补丁预览（谁会变、哪些冲突） |
+| POST | `/api/components/:slug/envs/:env/patch/apply` | ★★ 应用补丁（冲突没拍板 → 409） |
+| GET | `/api/versions/outdated` | ★★ 批量查上游版本（手动触发） |
+| GET | `/api/search?q=&mode=semantic` | ★★★ 意图检索（默认 hybrid：意图 + 精确子串兜底） |
+| GET | `/api/matrix` | ★★★ 覆盖矩阵（组件 × 环境 + 缺口清单） |
+| GET | `/api/timeline` | ★★★ 全局时间轴（泳道 + 事件流 + 日桶） |
+| GET | `/api/timeline/state?at=` | ★★★ 时间机器：某个时刻每个泳道在哪一版 |
+| GET | `/api/timeline/diff?from=&to=` | ★★★ 两个时刻之间的**全仓库**差异 |
+| GET | `/api/doctor` | ★★★ 体检报告（按严重度排序，每条带落点） |
+| POST | `/api/secrets/rename` | ★★★ 密钥改名（所有引用一起改） |
+| GET | `/api/secrets/rename/preview?from=` | ★★★ 改名影响预览 |
+| POST | `/api/components/:slug/envs/:env/patch/fanout/preview` | ★★★★ 扇出预览：一次算清每个目标各自会怎样 |
+| POST | `/api/components/:slug/envs/:env/patch/fanout/apply` | ★★★★ 扇出应用（逐目标处置，单点失败不拖垮全局） |
+| POST | `/api/components/:slug/envs/:env/rollback/preview` | ★★★★ 回滚前先看影响面（哪些键、哪些共享 ref） |
+| GET | `/api/components/:slug/envs/:env/diff` | ★★★★ 与基线的三组差异（缺 / 不同 / 多） |
+| POST | `/api/components/:slug/envs/:env/fill` | ★★★★ 按差异台待办一次写回（合成一版） |
+| GET | `/api/secrets/structure` | ★★★★ 密钥文件结构（只给行型与键名，不给值） |
+| GET | `/api/lifeline/keys?q=` | ★★★★★ 有哪些变量可以选（每个出现在几个实例） |
+| GET | `/api/lifeline/:key` | ★★★★★ 一个变量的生命线（逐实例事件 + 当前并排 + 分组号） |
+| GET | `/api/varmatrix` | ★★★★★ 变量矩阵（变量 × 环境，分母是「归属组件里拥有该环境的那些」） |
+| GET | `/api/seen` | ★★★★★ 自上次以来：逐实例打卡点 + 这之后改了什么 |
+| POST | `/api/seen` | ★★★★★ 打卡（给 slug+env 只记这个实例，否则记全局） |
+| GET | `/api/topology` | ★★★★★ 实例拓扑：谁连着谁（依赖边 + 凭据边 + 说不准的 + 密钥外泄警告） |
+| GET | `/api/topology/impact?slug=&key=&env=` | ★★★★★ 影响面：改这个值谁会跟着断 |
+| GET | `/api/lineage?name=` | ★★★★★ 密钥世系：改名链 + 谁还在用旧名 |
+| GET | `/api/drift` | ★★★★★ 落差矩阵：环境两两之间的差距 |
+| GET | `/api/drift/diff?a=&b=` | ★★★★★ 两个环境的落差明细（哪个键在哪边） |
+| GET | `/api/secret-impact?ref=` | ★★★★★ 密钥影响面：改这个密码会波及哪些地方 |
+
+### 尚未实现（明确留白）
+
+- 多用户：数据层已预留 `owner` 字段与目录分层，界面无认证
+- 导入只认 `.env` 风格文件；docker-compose 的 `environment:` 片段需先整理成 `.env`
+- 搜索是内存全量扫描，没上 FTS5（几百组件毫秒级，够用）
+- 跨组件搬补丁时**只搬同名的键** —— 不会把 `REDIS_PASSWORD` 塞进 MySQL 组件里
+- 补丁的冲突只能逐条拍板（扇出工作台有「全用源的 / 全用目标的」批量按钮，
+  但差异台没有「全用基线的」）
+- `GET /api/secrets` 和 `GET /api/health` 没有界面入口 —— `GET /api/secrets` 已有界面（凭据页的「密钥」块），`GET /api/health` 仍没有
+- 密钥文件路径在界面上只读，不能改
+- `PUT /api/components/:slug/envs/:env`（整表替换）没有界面
+- 意图检索目前只认角色 / 修饰 / 显式字段 / 自由词，**没有同义词扩展**
+  （「凭证」「密钥」「口令」认得，但「logd 登录名」这种没造词的会落到自由词）
+- 孤儿密钥只能看出来，**没有一键清理** —— 那是用户自己的文件，不该替他删
+
+### 实现中发现并修掉的问题
+
+| 问题 | 修法 |
+|---|---|
+| **测试套件是假绿的** —— `test()` 没 `await` 异步用例，43 项「全通过」其实一个断言都没跑 | `test()` 改成 async 并 `await fn()`；改完立刻暴出 4 个真失败 |
+| **Host 白名单测试测不到** —— `fetch` 不许改 `Host` 头，测试自己就是错的 | 改用 `node:net` 裸 socket 发请求，另加一个合法 Host 的正向对照 |
+| **密码轮换显示「改了 0 个键」** —— `.env` 里那行一直是 `@secret:REF`，根本没变 | 差异统计改成按解算后的真实值算 |
+| **第二个账号覆盖了第一个的用户名** —— `setEntries` 的清洗漏了 `varPrefix`，两个条目算出同一个前缀 | 清洗时保留 `varPrefix`；再加前缀递增规则 `MYSQL` → `MYSQL_2` |
+| **存量变量被乱认领** —— 每个条目都去抢已有变量，导入过的组件必出乱子 | 只有第一个条目、候选恰好唯一时才认领 |
+| **Markdown 导出泄了明文** —— `includeSecrets` 时把密钥值写进了交接表格 | 表格里只写「见密钥文件 `KEY`」 |
+| **CLI 默认环境取错** —— `envNames()[0]` 是字母序第一个，`redis` 会落到 `dev` 上 | 改用 `config.baselineEnv`（默认 prod），组件没有基线环境时才退回第一个 |
+| **前端把接口返回当信封解** —— `api()` 直接返回数据，代码里却写了 `const { json } = await api(...)` | 去掉解构 |
+| `.overlay{display:flex}` 压过 `hidden` 属性，搜索浮层和抽屉开页即显示 | 全局 `[hidden]{display:none!important}` |
+| API 返回 `suggestedComponent`，前端读 `component`，导入时组件名/环境为空 | 前端映射成统一字段 |
+| `looksSecret` 漏掉 `*_PASS` 这类命名 | 改为「子串 + 独立词」两级判断，避免 compass/bypass 误判 |
+| 切换「按真实值比较密钥」不自动重跑对比 | 有已对比结果时自动重跑 |
+| 对比页默认组件可能只有单环境，prod vs prod 无意义 | 默认选环境数最多的组件 |
+| YAML 块标量 round-trip 丢尾部换行 | 按尾部换行数选 `|` / `|-` / `|+` |
+| CLI 的 `mw get --copy` 拿不到 `spawnSync` —— 动态 import 的 Promise 没 await 就解构了 | 改成顶部静态 import |
+| **上游检查撒谎** —— 查不到上游（网络错误）时提示「都是最新的」 | 分开「查不到上游」和「跟上了上游」两种状态 |
+| **`setInstance` 没有键白名单** —— 请求体里任何键都会被写进 `component.yaml` | 白名单 `version / image / ports / notes` |
+| **意图过滤根本没生效** —— `continue` 写在遍历 flags 的内层循环里，只跳过了内层迭代 | 改成直接作用在「这一项」上，并补回归测试 |
+| **「复用的密码」丢了 reuse 修饰** —— 命中角色就 `continue`，修饰根本没机会被检查 | 角色和修饰各扫一遍，都命中就都记下来 |
+| **「prod」不被认成环境** —— 解析器不知道有哪些环境名 | `parseQuery` 收 `known = {envs, types, tags}`，从组件列表现算 |
+| **搜 `REDIS_HOST` 拖出一堆地址** —— 「host」被当成角色词在名字里匹配到了 | 角色词拆成 `exact`（整词）/ `loose`（包含）；ASCII 走 exact，中文走 loose |
+| **悬空引用被角色过滤挡掉** —— 悬空的 `@secret:DB_URL` 看着像地址 | 修饰（reuse/dangling）时跳过角色过滤 |
+| **矩阵把 `HOST_COUNT` 当成地址** —— 用了「整词包含」而不是「后缀匹配」 | 改成后缀匹配：`REDIS_HOST` 是地址，`HOST_COUNT` 不是，`PASSWORD_POLICY` 不是密码 |
+| **矩阵的「有缺口」和缺口清单对不上** —— 统计算了缺端口，清单没算 | 统一用 `cell.gaps`（排除端口），统计和清单同源 |
+| **改名后差异显示「改了 0 个键」** —— .env 里那行明明变了 | 密钥的差异身份改成「值 + ref 名字」两样一起比；`diffStats` / `diffVars` / `history.diff` 三处同步改 |
