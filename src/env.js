@@ -98,3 +98,20 @@ export function parseComposeEnvironment(text) {
     const ind = raw.length - raw.trimStart().length;
     const trimmed = raw.trim();
     if (/^environment:/.test(trimmed)) {
+      inEnv = true;
+      envIndent = ind;
+      const inline = trimmed.slice('environment:'.length).trim();
+      if (inline) {
+        const m = /^-?\s*([A-Za-z_][A-Za-z0-9_.\-]*)\s*=\s*(.*)$/.exec(inline);
+        if (m) vars.push({ key: m[1], value: m[2].trim(), raw, secretRef: null });
+      }
+      continue;
+    }
+    if (inEnv) {
+      if (trimmed === '' || ind <= envIndent) { inEnv = false; continue; }
+      const m = /^-?\s*([A-Za-z_][A-Za-z0-9_.\-]*)\s*[:=]\s*(.*)$/.exec(trimmed);
+      if (m) vars.push({ key: m[1], value: m[2].trim(), raw, secretRef: null });
+    }
+  }
+  return vars;
+}
