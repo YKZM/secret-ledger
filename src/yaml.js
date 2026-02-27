@@ -98,3 +98,103 @@ function parseFlow(s) {
   return obj;
 }
 
+/** 按顶层逗号切分流式集合内容。 */
+function splitFlow(s) {
+  const parts = [];
+  let quote = null;
+  let depth = 0;
+  let cur = '';
+  for (const ch of s) {
+    if (quote) {
+      cur += ch;
+      if (ch === quote) quote = null;
+      continue;
+    }
+    if (ch === '"' || ch === "'") { quote = ch; cur += ch; continue; }
+    if (ch === '[' || ch === '{') { depth++; cur += ch; continue; }
+    if (ch === ']' || ch === '}') { depth--; cur += ch; continue; }
+    if (ch === ',' && depth === 0) { parts.push(cur); cur = ''; continue; }
+    cur += ch;
+  }
+  if (cur.trim()) parts.push(cur);
+  return parts;
+}
+
+function parseScalar(s) {
+  if (s === '') return null;
+  if (s[0] === '[' || s[0] === '{') return parseFlow(s);
+  if (s[0] === '"' || s[0] === "'") return unquote(s);
+  if (s === 'true' || s === 'True') return true;
+  if (s === 'false' || s === 'False') return false;
+  if (s === 'null' || s === '~') return null;
+  if (NUM.test(s)) return parseInt(s, 10);
+  if (FLOAT.test(s)) return parseFloat(s);
+  return s;
+}
+
+function readBlockScalar(lines, i, parentIndent, header) {
+  const fold = header[0] === '>';
+  const chomp = header.includes('-') ? 'strip' : header.includes('+') ? 'keep' : 'clip';
+  const collected = [];
+  let j = i;
+  let blockIndent = null;
+  while (j < lines.length) {
+    const line = lines[j];
+    if (line.trim() === '') { collected.push(''); j++; continue; }
+    const ind = indentOf(line);
+    if (ind <= parentIndent) break;
+    if (blockIndent === null) blockIndent = ind;
+    collected.push(line.slice(blockIndent));
+    j++;
+  }
+  while (collected.length && collected[collected.length - 1] === '') collected.pop();
+  let text;
+  if (fold) {
+    const out = [];
+    for (const l of collected) out.push(l);
+    text = out.join(' ');
+  } else {
+    text = collected.join('\n');
+  }
+  if (chomp === 'clip' && text !== '') text += '\n';
+  if (chomp === 'keep') text += '\n';
+  return [text, j];
+}
+
+function skipIgnorable(lines, i) {
+  while (i < lines.length && isIgnorable(lines[i])) i++;
+  return i;
+}
+
+function parseBlock(lines, start, indent) {
+  const i = skipIgnorable(lines, start);
+  if (i >= lines.length) return [null, i];
+  const ind = indentOf(lines[i]);
+  if (ind < indent) return [null, i];
+  if (isSeqItem(lines[i])) return parseSeq(lines, i, ind);
+  return parseMap(lines, i, ind);
+}
+
+function parseMap(lines, i, indent) {
+  const out = {};
+  while (i < lines.length) {
+    i = skipIgnorable(lines, i);
+    if (i >= lines.length) break;
+    const line = lines[i];
+    const ind = indentOf(line);
+    if (ind < indent) break;
+    if (ind > indent) throw new Error(`YAML 缩进异常 (第 ${i + 1} 行)`);
+    if (isSeqItem(line)) break;
+    const trimmed = line.slice(ind);
+    const kv = splitKey(trimmed);
+    if (!kv) throw new Error(`YAML 语法错误 (第 ${i + 1} 行): ${trimmed}`);
+    const key = unquote(kv.key);
+    const rest = kv.rest;
+    i++;
+    if (rest === '|' || rest === '|-' || rest === '>' || rest === '>-' ||
+        rest === '|+' || rest === '>+') {
+      const [text, ni] = readBlockScalar(lines, i, ind, rest);
+      out[key] = text;
+      i = ni;
+      continue;
+    }
