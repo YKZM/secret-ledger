@@ -198,3 +198,103 @@ function parseMap(lines, i, indent) {
       i = ni;
       continue;
     }
+    if (rest === '') {
+      const j = skipIgnorable(lines, i);
+      if (j < lines.length && indentOf(lines[j]) > ind) {
+        const [v, ni] = parseBlock(lines, j, indentOf(lines[j]));
+        out[key] = v;
+        i = ni;
+      } else if (j < lines.length && indentOf(lines[j]) === ind && isSeqItem(lines[j])) {
+        const [v, ni] = parseSeq(lines, j, ind);
+        out[key] = v;
+        i = ni;
+      } else {
+        out[key] = null;
+        i = j;
+      }
+      continue;
+    }
+    out[key] = parseScalar(rest);
+  }
+  return [out, i];
+}
+
+function parseSeq(lines, i, indent) {
+  const out = [];
+  while (i < lines.length) {
+    i = skipIgnorable(lines, i);
+    if (i >= lines.length) break;
+    const line = lines[i];
+    const ind = indentOf(line);
+    if (ind < indent) break;
+    if (ind !== indent || !isSeqItem(line)) break;
+
+    const after = line.slice(ind + 1);
+    const content = after.trimStart();
+    if (content === '') {
+      // "-" 单独一行：内容是下一层块
+      const j = skipIgnorable(lines, i + 1);
+      if (j < lines.length && indentOf(lines[j]) > ind) {
+        const [v, ni] = parseBlock(lines, j, indentOf(lines[j]));
+        out.push(v);
+        i = ni;
+      } else {
+        out.push(null);
+        i = i + 1;
+      }
+      continue;
+    }
+
+    const virtualIndent = ind + 1 + (after.length - content.length);
+    const saved = lines[i];
+    lines[i] = ' '.repeat(virtualIndent) + content;
+    const kv = splitKey(content);
+    if (kv) {
+      const [v, ni] = parseMap(lines, i, virtualIndent);
+      out.push(v);
+      i = ni;
+    } else {
+      out.push(parseScalar(content));
+      i = i + 1;
+    }
+    lines[i - 1] = lines[i - 1]; // no-op，保持行序
+    void saved;
+  }
+  return [out, i];
+}
+
+export function parse(text) {
+  const lines = text.split(/\r?\n/).map((l) => stripComment(l));
+  const [value] = parseBlock(lines, 0, 0);
+  return value === undefined ? {} : value;
+}
+
+// ------------------------------------------------------------------ 生成
+
+function needsQuote(s) {
+  if (s === '') return true;
+  if (/^[\s]|[\s]$/.test(s)) return true;
+  if (/[:#\[\]{}&*!|>'"%@`,]/.test(s)) return true;
+  if (s === '-' || s === '?') return true;
+  if (/^(true|false|null|~|yes|no|on|off)$/i.test(s)) return true;
+  if (NUM.test(s) || FLOAT.test(s)) return true;
+  if (/^\s|\s$/.test(s)) return true;
+  return false;
+}
+
+function dumpScalar(v) {
+  if (v === null || v === undefined) return 'null';
+  if (typeof v === 'boolean') return v ? 'true' : 'false';
+  if (typeof v === 'number') return String(v);
+  const s = String(v);
+  if (s.includes('\n')) return null; // 需要块标量
+  return needsQuote(s) ? JSON.stringify(s) : s;
+}
+
+export function stringify(value) {
+  const lines = [];
+  emitMap(value, 0, lines);
+  return lines.length ? lines.join('\n') + '\n' : '';
+}
+
+function emitMap(obj, indent, lines) {
