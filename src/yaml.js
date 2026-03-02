@@ -298,3 +298,50 @@ export function stringify(value) {
 }
 
 function emitMap(obj, indent, lines) {
+  const pad = ' '.repeat(indent);
+  for (const [k, v] of Object.entries(obj)) {
+    if (v === undefined) continue;
+    const key = needsQuote(String(k)) ? JSON.stringify(String(k)) : String(k);
+    if (Array.isArray(v)) {
+      if (v.length === 0) { lines.push(`${pad}${key}: []`); continue; }
+      lines.push(`${pad}${key}:`);
+      emitSeq(v, indent + 2, lines);
+    } else if (v && typeof v === 'object') {
+      if (Object.keys(v).length === 0) { lines.push(`${pad}${key}: {}`); continue; }
+      lines.push(`${pad}${key}:`);
+      emitMap(v, indent + 2, lines);
+    } else if (typeof v === 'string' && v.includes('\n')) {
+      // 块标量的裁剪标记要跟尾部换行数匹配，否则 round-trip 会掉换行
+      const header = v.endsWith('\n\n') ? '|+' : v.endsWith('\n') ? '|' : '|-';
+      lines.push(`${pad}${key}: ${header}`);
+      const body = header === '|+' ? v : v.replace(/\n+$/, '');
+      for (const l of body.split('\n')) {
+        lines.push(`${pad}  ${l}`);
+      }
+    } else {
+      lines.push(`${pad}${key}: ${dumpScalar(v)}`);
+    }
+  }
+}
+
+function emitSeq(arr, indent, lines) {
+  const pad = ' '.repeat(indent);
+  for (const item of arr) {
+    if (item && typeof item === 'object' && !Array.isArray(item)) {
+      const entries = Object.entries(item).filter(([, v]) => v !== undefined);
+      if (entries.length === 0) { lines.push(`${pad}- {}`); continue; }
+      const [first, ...rest] = entries;
+      const firstVal = dumpScalar(first[1]);
+      lines.push(`${pad}- ${first[0]}: ${firstVal === null ? '' : firstVal}`);
+      emitMap(Object.fromEntries(rest), indent + 2, lines);
+    } else if (Array.isArray(item)) {
+      lines.push(`${pad}-`);
+      emitSeq(item, indent + 2, lines);
+    } else {
+      const s = dumpScalar(item);
+      lines.push(`${pad}- ${s === null ? 'null' : s}`);
+    }
+  }
+}
+
+export default { parse, stringify };
