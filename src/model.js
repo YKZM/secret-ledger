@@ -98,3 +98,50 @@ export function instanceStatus(vars, baselineVars, hasBaseline) {
     return { state: 'ok', driftCount: 0, missing: [], extra: [], changed: [] };
   }
   const base = new Map(baselineVars.map((v) => [v.key, v]));
+  const mine = new Map(vars.map((v) => [v.key, v]));
+
+  const missing = [...base.keys()].filter((k) => !mine.has(k)).sort();
+  const extra = [...mine.keys()].filter((k) => !base.has(k)).sort();
+  const changed = [...mine.keys()].filter((k) => {
+    if (!base.has(k)) return false;
+    const a = mine.get(k);
+    const b = base.get(k);
+    return a.value !== b.value;
+  }).sort();
+
+  const state = missing.length ? 'gap' : changed.length ? 'changed' : 'sync';
+  return { state, driftCount: changed.length, missing, extra, changed };
+}
+
+/** 汇总统计。 */
+export function summarize(instances) {
+  const out = {
+    components: new Set(),
+    instances: 0,
+    gap: 0,
+    changed: 0,
+    empty: 0,
+    outdated: 0,
+    envs: new Set(),
+  };
+  for (const it of instances) {
+    out.components.add(it.slug || it.component);
+    out.instances += 1;
+    out.envs.add(it.env);
+    if (it.status === 'gap') out.gap += 1;
+    if (it.status === 'changed') out.changed += 1;
+    if (it.status === 'empty') out.empty += 1;
+    if (it.outdated) out.outdated += 1;
+  }
+  return {
+    components: out.components.size,
+    instances: out.instances,
+    gap: out.gap,
+    changed: out.changed,
+    empty: out.empty,
+    drift: out.gap,
+    missing: out.empty,
+    outdated: out.outdated,
+    envs: out.envs.size,
+  };
+}
