@@ -98,3 +98,103 @@ export function withLockSync(dir, fn, timeoutMs = 5000) {
           continue;
         }
       } catch { /* 并发释放了 */ }
+      if (Date.now() > deadline) {
+        throw new Error('另一个进程正在写这个环境，稍后再试');
+      }
+      sleepSync(25);
+    }
+  }
+  try {
+    return fn();
+  } finally {
+    try { fs.rmSync(lockDir, { recursive: true, force: true }); } catch { /* noop */ }
+  }
+}
+
+export class Component {
+  constructor(dir, meta) {
+    this.dir = dir;
+    this.meta = meta;
+  }
+
+  get slug() { return path.basename(this.dir); }
+  get name() { return this.meta.name || this.slug; }
+  get type() { return this.meta.type || ''; }
+  get tags() { return this.meta.tags || []; }
+  get aliases() { return this.meta.aliases || []; }
+  get envsDir() { return path.join(this.dir, 'envs'); }
+
+  envNames() {
+    if (!fs.existsSync(this.envsDir)) return [];
+    return fs.readdirSync(this.envsDir)
+      .filter((f) => f.endsWith('.env'))
+      .map((f) => f.slice(0, -4))
+      .sort();
+  }
+
+  envPath(env) { return path.join(this.envsDir, `${env}.env`); }
+
+  /** 读取某环境的变量列表。 */
+  readEnv(env) {
+    const file = this.envPath(env);
+    if (!fs.existsSync(file)) return [];
+    return parseEnv(fs.readFileSync(file, 'utf8')).vars;
+  }
+
+  /** 覆盖写入某环境的变量列表。返回写入的文本。 */
+  writeEnv(env, vars) {
+    const file = this.envPath(env);
+    const content = renderEnv(vars, `${this.name} / ${env}`);
+    writeAtomic(file, content);
+    return content;
+  }
+
+  instance(env) {
+    const inst = (this.meta.instances || {})[env] || {};
+    return {
+      env,
+      version: inst.version || null,
+      image: inst.image || this.meta.image || null,
+      ports: inst.ports || this.meta.ports || null,
+      notes: inst.notes || null,
+      updatedAt: inst.updated_at || this.meta.updated_at || null,
+      schema: inst.schema || null,
+      schemaNote: inst.schema_note || null,
+      entries: inst.entries || [],
+    };
+  }
+
+  /** 该环境的 schema / migration 变更记录。 */
+  schemaHistory(env) {
+    const inst = (this.meta.instances || {})[env] || {};
+    return inst.schema_history || [];
+  }
+
+  saveMeta() {
+    writeAtomic(path.join(this.dir, 'component.yaml'), stringify(this.meta));
+  }
+}
+
+export class Store {
+  constructor(storeDir, opts = {}) {
+    this.dir = path.resolve(storeDir);
+    this.owner = opts.owner || 'local';
+  }
+
+  ensure() {
+    fs.mkdirSync(this.dir, { recursive: true });
+  }
+
+  /** 列出全部组件。多用户预留：owner 不匹配的视为不存在。 */
+  list() {
+    if (!fs.existsSync(this.dir)) return [];
+    const out = [];
+    for (const entry of fs.readdirSync(this.dir)) {
+      const dir = path.join(this.dir, entry);
+      const metaFile = path.join(dir, 'component.yaml');
+      if (!fs.existsSync(metaFile)) continue;
+      let meta;
+      try {
+        meta = parse(fs.readFileSync(metaFile, 'utf8')) || {};
+      } catch {
+        continue;
