@@ -198,3 +198,103 @@ export class Store {
         meta = parse(fs.readFileSync(metaFile, 'utf8')) || {};
       } catch {
         continue;
+      }
+      const owner = meta.owner || 'local';
+      if (owner !== this.owner) continue;
+      meta.name = meta.name || entry;
+      meta.slug = entry;
+      out.push(new Component(dir, meta));
+    }
+    out.sort((a, b) => a.name.localeCompare(b.name, 'zh'));
+    return out;
+  }
+
+  get(slug) {
+    const dir = path.join(this.dir, slug);
+    const metaFile = path.join(dir, 'component.yaml');
+    if (!fs.existsSync(metaFile)) {
+      const alt = this.list().find((c) => c.name === slug || c.slug === slug);
+      return alt || null;
+    }
+    const meta = parse(fs.readFileSync(metaFile, 'utf8')) || {};
+    meta.name = meta.name || slug;
+    meta.slug = slug;
+    return new Component(dir, meta);
+  }
+
+  /** 按名字模糊查找（用于命令行的部分匹配）。 */
+  findByName(name) {
+    const exact = this.get(slugify(name)) ||
+      this.list().find((c) => c.name === name || c.aliases.includes(name));
+    if (exact) return exact;
+    const low = String(name).toLowerCase();
+    // 太短的名字不猜 —— "st" 命中 "hist" 那种事，谁都受不了
+    if (low.length < 3) return null;
+    const hits = this.list().filter((c) =>
+      c.name.toLowerCase().includes(low) || c.slug.toLowerCase().includes(low) ||
+      c.aliases.some((a) => String(a).toLowerCase().includes(low)));
+    // 命中好几个就不猜了 —— 猜错一个，就是把密码写进了别的组件
+    return hits.length === 1 ? hits[0] : null;
+  }
+
+  /**
+   * 「可能就是它」—— 只在**唯一**的时候才敢猜。
+   *
+   *   只有一个组件以它开头 → 大概是它（"redis" 命中 "redis 主库"）
+   *   一旦有多个候选       → 不猜，宁可新建一个
+   *
+   * 拿不准就不猜 —— 猜错一个，就是把密码写进了别的组件。
+   */
+  findFuzzy(name) {
+    const exact = this.get(slugify(name)) || this.list().find((c) => c.name === name);
+    if (exact) return exact;
+    const key = String(name).toLowerCase();
+    if (key.length < 3) return null;
+    const hits = this.list().filter((c) =>
+      c.name.toLowerCase().startsWith(key) || c.slug.toLowerCase().startsWith(key));
+    return hits.length === 1 ? hits[0] : null;
+  }
+
+  /** 新建组件。已存在则复用。 */
+  create(name, extra = {}) {
+    const slug = slugify(name);
+    let slugFinal = slug;
+    let n = 2;
+    while (fs.existsSync(path.join(this.dir, slugFinal))) slugFinal = `${slug}-${n++}`;
+    const dir = path.join(this.dir, slugFinal);
+    fs.mkdirSync(path.join(dir, 'envs'), { recursive: true });
+    const now = new Date().toISOString();
+    const meta = {
+      v: 1,
+      id: randomUUID(),
+      name,
+      slug: slugFinal,
+      type: extra.type || '',
+      aliases: extra.aliases || [],
+      tags: extra.tags || [],
+      image: extra.image || '',
+      ports: extra.ports || [],
+      notes: extra.notes || '',
+      owner: this.owner,
+      created_at: now,
+      updated_at: now,
+      instances: {},
+    };
+    for (const [k, v] of Object.entries(meta)) {
+      if (v === '' || (Array.isArray(v) && !v.length)) delete meta[k];
+    }
+    const comp = new Component(dir, meta);
+    comp.saveMeta();
+    return comp;
+  }
+
+  /** 确保组件存在（按名字）。 */
+  /**
+   * 复用还是新建？—— **只认完全一样的名字**。
+   *
+   * 之前这里会做模糊匹配，于是新建一个叫 "st" 的组件，
+   * 会被认成已经存在的 "history" —— 然后你就在改一个你压根没提过的组件。
+   * 这种事一次就够记一辈子了。
+   *
+   * 名字对不上就是另一个组件 —— 宁可新建一个。
+   */
