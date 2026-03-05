@@ -298,3 +298,103 @@ export class Store {
    *
    * 名字对不上就是另一个组件 —— 宁可新建一个。
    */
+  ensure(name, extra = {}) {
+    const slug = slugify(name);
+    const low = String(name).toLowerCase();
+    const found = this.list().find((c) =>
+      c.name.toLowerCase() === low || c.slug.toLowerCase() === slug.toLowerCase());
+    return found || this.create(name, extra);
+  }
+
+  updateMeta(slug, patch) {
+    const comp = this.get(slug);
+    if (!comp) return null;
+    const allowed = ['name', 'type', 'aliases', 'tags', 'image', 'ports', 'notes'];
+    for (const k of allowed) {
+      if (patch[k] !== undefined) comp.meta[k] = patch[k];
+    }
+    comp.meta.updated_at = new Date().toISOString();
+    comp.saveMeta();
+    return comp;
+  }
+
+  setInstance(slug, env, patch) {
+    const comp = this.get(slug);
+    if (!comp) return null;
+    if (!comp.meta.instances) comp.meta.instances = {};
+    const prev = comp.meta.instances[env] || {};
+    // 白名单：只让这几个字段从接口进来。
+    // 不加白名单的话，body 里多带一个键就会被原样写进 component.yaml。
+    const allowed = ['version', 'image', 'ports', 'notes'];
+    const clean = {};
+    for (const k of allowed) {
+      if (patch[k] !== undefined) clean[k] = patch[k];
+    }
+    comp.meta.instances[env] = { ...prev, ...clean, updated_at: new Date().toISOString() };
+    comp.meta.updated_at = new Date().toISOString();
+    comp.saveMeta();
+    return comp;
+  }
+
+  /** 写某环境变量（整表覆盖）。 */
+  setVars(slug, env, vars) {
+    const comp = this.get(slug);
+    if (!comp) return null;
+    comp.writeEnv(env, vars);
+    return comp;
+  }
+
+  /** 修改变量表中的一项；返回新的变量表。 */
+  setVar(slug, env, key, value) {
+    const comp = this.get(slug);
+    if (!comp) return null;
+    const vars = comp.readEnv(env);
+    const idx = vars.findIndex((v) => v.key === key);
+    const item = { key, value, raw: `${key}=${value}`, secretRef: secretRefOf(value) };
+    if (idx >= 0) vars[idx] = item; else vars.push(item);
+    comp.writeEnv(env, vars);
+    return vars;
+  }
+
+  removeVar(slug, env, key) {
+    const comp = this.get(slug);
+    if (!comp) return null;
+    const vars = comp.readEnv(env).filter((v) => v.key !== key);
+    comp.writeEnv(env, vars);
+    return vars;
+  }
+
+  /**
+   * 记录一次 schema / migration 变更。
+   * 存在 component.yaml 里 —— 是配置元数据，不是密钥，可以进 git 一起 diff。
+   */
+  setSchema(slug, env, { schema, note }) {
+    const comp = this.get(slug);
+    if (!comp) return null;
+    if (!comp.meta.instances) comp.meta.instances = {};
+    const prev = comp.meta.instances[env] || {};
+    const history = Array.isArray(prev.schema_history) ? [...prev.schema_history] : [];
+    const at = new Date().toISOString();
+    if (schema !== undefined && schema !== null && String(schema) !== String(prev.schema || '')) {
+      history.push({ at, from: prev.schema || null, to: schema, note: note || '' });
+    } else if (note !== undefined && note !== null && String(note) !== String(prev.schema_note || '')) {
+      history.push({ at, from: prev.schema || null, to: prev.schema || null, note: note || '' });
+    }
+    const patch = { schema_history: history };
+    if (schema !== undefined && schema !== null) patch.schema = schema;
+    if (note !== undefined && note !== null) patch.schema_note = note;
+    comp.meta.instances[env] = { ...prev, ...patch, updated_at: at };
+    comp.meta.updated_at = at;
+    comp.saveMeta();
+    return comp;
+  }
+
+  /**
+   * 设置某个环境的连接条目。
+   * 条目只声明「哪个变量扮演什么角色」，值仍然在 .env 里，不复制。
+   */
+  setEntries(slug, env, entries) {
+    const comp = this.get(slug);
+    if (!comp) return null;
+    if (!comp.meta.instances) comp.meta.instances = {};
+    const prev = comp.meta.instances[env] || {};
