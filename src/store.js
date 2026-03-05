@@ -398,3 +398,33 @@ export class Store {
     if (!comp) return null;
     if (!comp.meta.instances) comp.meta.instances = {};
     const prev = comp.meta.instances[env] || {};
+    const clean = (Array.isArray(entries) ? entries : []).map((e, i) => {
+      const out = {
+        label: e.label || `条目 ${i + 1}`,
+        varPrefix: e.varPrefix || '',
+        scheme: e.scheme || '',
+        host: e.host || '',
+        port: e.port || '',
+        user: e.user || '',
+        password: e.password || '',
+        notes: e.notes || '',
+      };
+      return out;
+    });
+    comp.meta.instances[env] = {
+      ...prev,
+      entries: clean,
+      updated_at: new Date().toISOString(),
+    };
+    comp.meta.updated_at = new Date().toISOString();
+    comp.saveMeta();
+    return comp;
+  }
+
+  remove(slug) {
+    const dir = path.join(this.dir, slug);
+    if (!fs.existsSync(dir)) return false;
+    fs.rmSync(dir, { recursive: true, force: true });
+    return true;
+  }
+}
