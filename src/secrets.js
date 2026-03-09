@@ -98,3 +98,103 @@ function guessSeparator(lines) {
     if (m) return m[2];
   }
   return '=';
+}
+
+/** 值里有空白就得加引号，否则解析时首尾空白会被吃掉。 */
+function quoteIfNeeded(value) {
+  const v = String(value);
+  if (!/\s/.test(v)) return v;
+  if (v.includes('"')) return `'${v}'`;
+  return `"${v}"`;
+}
+
+/** 文件的行级结构 —— **不含任何明文**。 */
+export function secretStructure(file, format = 'auto') {
+  if (!fs.existsSync(file)) return { format, lines: [] };
+  const text = fs.readFileSync(file, 'utf8');
+  const fmt = format === 'auto' ? sniff(text).format : format;
+  const lines = text.split(/\r?\n/);
+  const out = [];
+  lines.forEach((raw, i) => {
+    const t = raw.trim();
+    if (!t) { out.push({ line: i + 1, kind: 'blank' }); return; }
+    if (t.startsWith('#') || t.startsWith('//')) { out.push({ line: i + 1, kind: 'comment' }); return; }
+    if (fmt === 'json') { out.push({ line: i + 1, kind: 'other' }); return; }
+    const m = KV_SPLIT.exec(t);
+    if (m) { out.push({ line: i + 1, kind: 'kv', key: m[1], mask: mask() }); return; }
+    // 裸值行：这一行**就是**值，绝不能回传
+    out.push({ line: i + 1, kind: 'bare' });
+  });
+  return { format: fmt, lines: out };
+}
+
+/** 文件后端：读写用户已有的密钥文件。 */
+export class FileSecretBackend {
+  constructor(file, format = 'auto') {
+    this.file = path.resolve(file);
+    this.format = format;
+  }
+
+  get name() { return 'file'; }
+
+  exists() { return fs.existsSync(this.file); }
+
+  describe() { return `file:${this.file}`; }
+
+  list() {
+    if (!this.exists()) return {};
+    try {
+      return parseSecretFile(this.file, this.format).data;
+    } catch {
+      return {};
+    }
+  }
+
+  get(key) {
+    const data = this.list();
+    return Object.prototype.hasOwnProperty.call(data, key) ? data[key] : undefined;
+  }
+
+  /**
+   * 写一个键 —— **只动这一行**。
+   *
+   * 为什么这么较劲：用户的密钥文件是他自己的文件。注释、顺序、格式都是他的。
+   * 整文件重写会把「# 我的密钥文件」这类注释吃掉、把顺序打乱、
+   * 甚至把 plain 格式改成 kv —— 那等于偷偷迁移了用户的文件。
+   *
+   * 所以：键在文件里就只替换那一行的值；不在就按文件自己的风格追加一行。
+   * 别的行一个字节都不动。
+   */
+  set(key, value) {
+    if (!this.exists()) {
+      fs.mkdirSync(path.dirname(this.file), { recursive: true });
+      fs.writeFileSync(this.file, '', { mode: 0o600 });
+    }
+    if (this.format === 'auto') {
+      this.format = sniff(fs.readFileSync(this.file, 'utf8')).format;
+    }
+    if (this.format === 'json') return this._setJson(key, value);
+    if (this.format === 'plain') return this._setPlain(key, value);
+    return this._setKv(key, value);
+  }
+
+  _setKv(key, value) {
+    const { lines, eol } = this._read();
+    const at = findKeyLine(lines, key);
+    if (at >= 0) {
+      const m = KV_SPLIT.exec(lines[at].trim());
+      const sep = m ? m[2] : '=';
+      lines[at] = `${key}${sep}${quoteIfNeeded(value)}`;
+    } else {
+      this._append(lines, `${key}${guessSeparator(lines)}${quoteIfNeeded(value)}`);
+    }
+    this._write(lines, eol);
+    return true;
+  }
+
+  _setPlain(key, value) {
+    const { lines, eol } = this._read();
+    // plain 格式里「键」就是那一行的内容本身
+    const at = lines.findIndex((l) => l.trim() === key);
+    if (at >= 0) lines[at] = String(value);
+    else this._append(lines, String(value));
