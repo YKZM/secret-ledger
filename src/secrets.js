@@ -198,3 +198,103 @@ export class FileSecretBackend {
     const at = lines.findIndex((l) => l.trim() === key);
     if (at >= 0) lines[at] = String(value);
     else this._append(lines, String(value));
+    this._write(lines, eol);
+    return true;
+  }
+
+  _setJson(key, value) {
+    const text = fs.readFileSync(this.file, 'utf8');
+    const data = JSON.parse(text);
+    data[key] = value; // 已有键保持原位，新键追加到末尾
+    const indent = detectIndent(text);
+    const out = JSON.stringify(data, null, indent) + (text.endsWith('\n') ? '\n' : '');
+    this._write([out.replace(/\n$/, '')], '\n');
+    return true;
+  }
+
+  /**
+   * 删掉一个键。
+   *
+   * 为什么需要：改名的时候要「旧名删掉、新名加上」，
+   * 否则旧名会一直躺在密钥文件里 —— 将来又是一个「两处同值」的秘密。
+   *
+   * 只删那一行，其余原样保留。
+   */
+  delete(key) {
+    if (!this.exists()) return false;
+    if (this.format === 'auto') {
+      this.format = sniff(fs.readFileSync(this.file, 'utf8')).format;
+    }
+    if (this.format === 'json') {
+      const text = fs.readFileSync(this.file, 'utf8');
+      const data = JSON.parse(text);
+      if (!Object.prototype.hasOwnProperty.call(data, key)) return false;
+      delete data[key];
+      const indent = detectIndent(text);
+      const out = JSON.stringify(data, null, indent) + (text.endsWith('\n') ? '\n' : '');
+      this._write([out.replace(/\n$/, '')], '\n');
+      return true;
+    }
+    const { lines, eol } = this._read();
+    if (this.format === 'plain') {
+      const at = lines.findIndex((l) => l.trim() === key);
+      if (at < 0) return false;
+      lines.splice(at, 1);
+    } else {
+      const at = findKeyLine(lines, key);
+      if (at < 0) return false;
+      lines.splice(at, 1);
+    }
+    this._write(lines, eol);
+    return true;
+  }
+
+  _read() {
+    const text = fs.readFileSync(this.file, 'utf8');
+    const eol = text.includes('\r\n') ? '\r\n' : '\n';
+    return { lines: text.split(/\r?\n/), eol };
+  }
+
+  /** 追加一行 —— 插在文件末尾的换行之前，别多出一个空行。 */
+  _append(lines, line) {
+    if (lines.length && lines[lines.length - 1] === '') lines.splice(lines.length - 1, 0, line);
+    else lines.push(line);
+  }
+
+  /** 原子写。**保留原文件的权限** —— 用户的文件不该被我们改权限。 */
+  _write(lines, eol) {
+    let mode = 0o600;
+    try { mode = fs.statSync(this.file).mode & 0o777; } catch { /* 新文件用 0600 */ }
+    const tmp = this.file + '.tmp';
+    fs.writeFileSync(tmp, lines.join(eol), { mode });
+    fs.renameSync(tmp, this.file);
+    try { fs.chmodSync(this.file, mode); } catch { /* 某些文件系统不支持 */ }
+  }
+}
+
+/** JSON 的缩进 —— 从原文里看出来，别自己决定。 */
+function detectIndent(text) {
+  const m = /\n([ \t]+)"/.exec(text);
+  return m ? m[1] : 2;
+}
+
+/** macOS 钥匙串后端。 */
+export class KeychainSecretBackend {
+  constructor(namespace = 'mw') {
+    this.namespace = namespace;
+  }
+
+  get name() { return 'keychain'; }
+
+  exists() {
+    return process.platform === 'darwin' && fs.existsSync('/usr/bin/security');
+  }
+
+  describe() { return `keychain:${this.namespace}`; }
+
+  list() { return {}; } // 钥匙串不支持高效全量列举
+
+  get(key) {
+    if (!this.exists()) return undefined;
+    const res = spawnSync('security', ['find-generic-password', '-s', this.namespace,
+      '-a', key, '-w'], { encoding: 'utf8' });
