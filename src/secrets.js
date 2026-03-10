@@ -398,3 +398,42 @@ export class SecretStore {
 
   /**
    * 文件的行级结构 —— 让用户看得见自己的文件长什么样。
+   *
+   * 只回传**结构**（哪一行是注释、哪一行是键），不回传任何值。
+   */
+  structure() {
+    for (const b of this.backends) {
+      if (b.name === 'file') {
+        if (!b.exists()) {
+          return { ok: false, backend: 'file', file: b.file, message: '文件不存在', lines: [] };
+        }
+        try {
+          const s = secretStructure(b.file, b.format);
+          return {
+            ok: true,
+            backend: 'file',
+            file: b.file,
+            format: s.format,
+            lines: s.lines,
+            comments: s.lines.filter((l) => l.kind === 'comment').length,
+            keys: s.lines.filter((l) => l.kind === 'kv').length,
+            blanks: s.lines.filter((l) => l.kind === 'blank').length,
+          };
+        } catch (e) {
+          return { ok: false, backend: 'file', file: b.file, message: '解析失败', lines: [] };
+        }
+      }
+    }
+    for (const b of this.backends) {
+      if (b.name === 'keychain') {
+        return { ok: true, backend: 'keychain', file: null, lines: [], comments: 0, keys: 0, blanks: 0 };
+      }
+    }
+    return { ok: false, message: '没有配置密钥文件', lines: [] };
+  }
+}
+
+/** 定长掩码 —— 不泄漏长度，也不泄漏前后缀。 */
+export function mask() {
+  return '••••••••';
+}
