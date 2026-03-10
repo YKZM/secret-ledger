@@ -298,3 +298,103 @@ export class KeychainSecretBackend {
     if (!this.exists()) return undefined;
     const res = spawnSync('security', ['find-generic-password', '-s', this.namespace,
       '-a', key, '-w'], { encoding: 'utf8' });
+    if (res.status !== 0) return undefined;
+    return res.stdout.trim();
+  }
+
+  set(key, value) {
+    if (!this.exists()) throw new Error('仅 macOS 支持钥匙串后端');
+    // 值走 stdin，避免出现在命令行（ps 可见）
+    const res = spawnSync('security', ['add-generic-password', '-U', '-s',
+      this.namespace, '-a', key, '-w'], { input: value, encoding: 'utf8' });
+    if (res.status !== 0) throw new Error('写入钥匙串失败');
+    return true;
+  }
+
+  delete(key) {
+    if (!this.exists()) return false;
+    const res = spawnSync('security', ['delete-generic-password', '-s',
+      this.namespace, '-a', key], { encoding: 'utf8' });
+    return res.status === 0;
+  }
+}
+
+/** 聚合后端：文件优先，其次钥匙串。 */
+export class SecretStore {
+  constructor(config) {
+    this.backends = [];
+    if (config.secretFile) {
+      this.backends.push(new FileSecretBackend(config.secretFile, config.secretFormat));
+    }
+    if (config.keychainNamespace) {
+      this.backends.push(new KeychainSecretBackend(config.keychainNamespace));
+    }
+  }
+
+  describe() {
+    return this.backends.map((b) => b.describe()).join(' | ') || '未配置';
+  }
+
+  list() {
+    const merged = {};
+    for (const b of [...this.backends].reverse()) Object.assign(merged, b.list());
+    return merged;
+  }
+
+  get(key) {
+    for (const b of this.backends) {
+      const v = b.get(key);
+      if (v !== undefined) return v;
+    }
+    return undefined;
+  }
+
+  set(key, value) {
+    for (const b of this.backends) {
+      if (b.name === 'file' && b.exists()) return b.set(key, value);
+    }
+    for (const b of this.backends) {
+      if (b.name === 'keychain') return b.set(key, value);
+    }
+    throw new Error('没有可写的密钥后端，请先在 mw.yaml 里配置 secret.file');
+  }
+
+  /**
+   * 删一个密钥。文件后端优先，找不到就退到钥匙串。
+   * @returns {boolean} 真的删掉了没有
+   */
+  delete(key) {
+    for (const b of this.backends) {
+      if (b.name === 'file' && b.exists() && b.delete(key)) return true;
+    }
+    for (const b of this.backends) {
+      if (b.name === 'keychain' && b.delete(key)) return true;
+    }
+    return false;
+  }
+
+  /** 后端里到底存了什么格式（用于设置页展示）。 */
+  info() {
+    return this.backends.map((b) => {
+      if (b.name !== 'file') return { name: 'keychain', ok: b.exists(), detail: b.describe() };
+      if (!b.exists()) {
+        return { name: 'file', ok: false, detail: b.describe(), message: '文件不存在' };
+      }
+      let parsed = null;
+      try {
+        parsed = parseSecretFile(b.file, b.format);
+      } catch (e) {
+        return { name: 'file', ok: false, detail: b.describe(), message: '解析失败' };
+      }
+      return {
+        name: 'file',
+        ok: true,
+        detail: b.describe(),
+        format: parsed.format,
+        count: Object.keys(parsed.data).length,
+      };
+    });
+  }
+
+  /**
+   * 文件的行级结构 —— 让用户看得见自己的文件长什么样。
