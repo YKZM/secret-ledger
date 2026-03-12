@@ -98,3 +98,103 @@ function sameVar(a, b) {
 /** 取出版本里引用到的所有密钥名。 */
 function refsOf(vars) {
   const out = new Set();
+  for (const v of vars) {
+    const ref = secretRefOf(v.value);
+    if (ref) out.add(ref);
+  }
+  return out;
+}
+
+export class History {
+  /**
+   * @param {string} root 应用根目录（mw.yaml 所在目录）
+   * @param {object} secrets SecretStore，用于取密钥当前值
+   */
+  constructor(root, secrets) {
+    this.root = path.resolve(root);
+    this.secrets = secrets || null;
+    this.dir = path.join(this.root, '.mw', 'history');
+    this.secretDir = path.join(this.root, '.mw', 'secrets-history');
+  }
+
+  envDir(slug, env) { return path.join(this.dir, slug, env); }
+  secretEnvDir(slug, env) { return path.join(this.secretDir, slug, env); }
+
+  /**
+   * 磁盘上有哪些版本文件。
+   *
+   * 索引坏了的时候，**磁盘才是真的** —— 每个 vN.env 都是一版快照。
+   * 索引只是目录，丢了能重建；快照丢了就没了。
+   */
+  diskVersions(slug, env) {
+    const dir = this.envDir(slug, env);
+    if (!fs.existsSync(dir)) return [];
+    const out = [];
+    for (const f of fs.readdirSync(dir)) {
+      const m = /^v(\d+)\.env$/.exec(f);
+      if (!m) continue;
+      let at = null;
+      try {
+        at = new Date(fs.statSync(path.join(dir, f)).mtimeMs).toISOString();
+      } catch { /* 拿不到就用 null */ }
+      out.push({ id: `v${m[1]}`, n: parseInt(m[1], 10), at });
+    }
+    return out.sort((a, b) => a.n - b.n);
+  }
+
+  /** 从磁盘上的 vN.env 反向重建索引条目。 */
+  recoveredEntry(d) {
+    return {
+      id: d.id,
+      at: d.at,
+      action: 'recovered',
+      summary: '从磁盘补回（索引里缺这一条）',
+      keys: [],
+      added: 0,
+      removed: 0,
+      changed: 0,
+      secretChanged: 0,
+      hash: '',
+      recovered: true,
+    };
+  }
+
+  /**
+   * 读版本索引。
+   *
+   * 关键：**索引坏了不许假装历史是空的**。
+   * 假装是空的 → 下一次写入从 v1 开始 → 直接覆盖掉旧快照 → 用户攒了几个月的历史没了。
+   * 所以这里宁可返回「从磁盘重建」的条目，也不能返回空数组。
+   */
+  readIndex(slug, env) {
+    const file = path.join(this.envDir(slug, env), INDEX);
+    const disk = this.diskVersions(slug, env);
+
+    if (!fs.existsSync(file)) {
+      return { versions: disk.map((d) => this.recoveredEntry(d)), recovered: disk.length > 0 };
+    }
+
+    let data = null;
+    let corrupt = false;
+    let error = null;
+    try {
+      data = JSON.parse(fs.readFileSync(file, 'utf8'));
+      if (!data || !Array.isArray(data.versions)) throw new Error('索引结构不对');
+    } catch (e) {
+      corrupt = true;
+      error = e.message;
+      data = { versions: [] };
+    }
+
+    // 磁盘上有、索引里没有的版本 —— 补回来（写索引时断电就会这样）
+    const known = new Set(data.versions.map((v) => v.id));
+    for (const d of disk) {
+      if (!known.has(d.id)) {
+        data.versions.push(this.recoveredEntry(d));
+        corrupt = corrupt || false;
+      }
+    }
+    data.versions.sort((a, b) => versionNum(a.id) - versionNum(b.id));
+    if (corrupt) {
+      data.corrupt = true;
+      data.error = error;
