@@ -198,3 +198,103 @@ export class History {
     if (corrupt) {
       data.corrupt = true;
       data.error = error;
+    }
+    return data;
+  }
+
+  writeIndex(slug, env, index) {
+    writeJson(path.join(this.envDir(slug, env), INDEX), index, 0o600);
+  }
+
+  /**
+   * 下一个版本号。
+   *
+   * 取**索引和磁盘的较大值** + 1 —— 索引少了条目也不会覆盖磁盘上已有的快照。
+   */
+  nextId(index, slug, env) {
+    let max = 0;
+    for (const v of index.versions || []) {
+      const n = versionNum(v.id);
+      if (n > max) max = n;
+    }
+    if (slug && env) {
+      for (const d of this.diskVersions(slug, env)) {
+        if (d.n > max) max = d.n;
+      }
+    }
+    return `v${max + 1}`;
+  }
+
+  /**
+   * 记一个新版本。
+   *
+   * @param {object} p
+   * @param {string} p.slug
+   * @param {string} p.env
+   * @param {string} p.action  动作（set / add / import / replace / rollback / adopt）
+   * @param {string} p.summary 一句话说明
+   * @param {string} p.content 该版本的 .env 全文
+   * @param {Array}  p.varsBefore 变更前的变量表
+   * @param {Array}  p.varsAfter  变更后的变量表
+   * @returns {object} 新版本记录
+   */
+  record({ slug, env, action, summary, content, varsBefore = [], varsAfter = [] }) {
+    const dir = this.envDir(slug, env);
+    ensureDir(dir, 0o700);
+    const index = this.readIndex(slug, env);
+    const id = this.nextId(index, slug, env);
+    const at = new Date().toISOString();
+    const prevId = (index.versions || []).length
+      ? index.versions[index.versions.length - 1].id
+      : null;
+
+    fs.writeFileSync(path.join(dir, `${id}.env`), content, { mode: 0o600 });
+
+    // 密钥变化：本版本里「值变了 / 新增 / 被删除」的密钥
+    const delta = this.computeSecretDelta(slug, env, prevId, varsAfter);
+    if (Object.keys(delta).length) {
+      writeJson(path.join(this.secretEnvDir(slug, env), `${id}.json`), delta, 0o600);
+    }
+
+    // 差异统计必须按**解算后的真实值**算：
+    // 密码轮换时 .env 里只是 `@secret:REF` 没变，不解算就会显示「改了 0 个键」。
+    const effBefore = this.effectiveVars(slug, env, prevId, varsBefore);
+    const effAfter = this.effectiveVars(slug, env, null, varsAfter);
+    const stat = diffStats(effBefore, effAfter);
+
+    const rec = {
+      id,
+      at,
+      action: action || 'update',
+      summary: summary || '',
+      keys: stat.keys,
+      added: stat.added,
+      removed: stat.removed,
+      changed: stat.changed,
+      secretChanged: Object.keys(delta).length,
+      hash: hash(content),
+    };
+    index.versions = index.versions || [];
+    index.versions.push(rec);
+    this.writeIndex(slug, env, index);
+    return rec;
+  }
+
+  /**
+   * 把变量表里的 `@secret:REF` 换成真实值。
+   * @param {string|null} atVersion 从哪个版本往回找密钥值；null 表示用当前密钥后端的值
+   */
+  effectiveVars(slug, env, atVersion, vars) {
+    if (!this.secrets) return vars.map((v) => ({ key: v.key, value: v.value, secretRef: null }));
+    return vars.map((v) => {
+      const ref = secretRefOf(v.value);
+      if (!ref) return { key: v.key, value: v.value, secretRef: null };
+      const val = atVersion
+        ? this.secretAt(slug, env, atVersion, ref)
+        : this.secrets.get(ref);
+      if (val === undefined || val === null) return { key: v.key, value: v.value, secretRef: ref };
+      // ref 名字要留着 —— 改名也是一次「变了」
+      return { key: v.key, value: val, secretRef: ref };
+    });
+  }
+
