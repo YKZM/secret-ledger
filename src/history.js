@@ -298,3 +298,103 @@ export class History {
     });
   }
 
+  /**
+   * 计算「本版本相对上一版，哪些密钥的值变了」。
+   * 值的来源是密钥后端的当前值（写完密钥后才调用本方法）。
+   */
+  computeSecretDelta(slug, env, prevId, varsAfter) {
+    const delta = {};
+    if (!this.secrets) return delta;
+
+    const nowRefs = refsOf(varsAfter);
+    for (const ref of nowRefs) {
+      const cur = this.secrets.get(ref);
+      if (cur === undefined) continue;
+      const prev = prevId ? this.secretAt(slug, env, prevId, ref) : undefined;
+      if (prev !== cur) delta[ref] = cur;
+    }
+    // 上一版有、这一版没有的密钥 → 记 tombstone
+    if (prevId) {
+      const prevVars = this.read(slug, env, prevId);
+      if (prevVars) {
+        for (const ref of refsOf(prevVars.vars)) {
+          if (!nowRefs.has(ref)) delta[ref] = null;
+        }
+      }
+    }
+    return delta;
+  }
+
+  /**
+   * 某个 ref 在指定版本时刻的值。
+   * 从该版本往回找最近一条记录；值为 null 表示那时已不存在；undefined 表示本来就没有。
+   */
+  secretAt(slug, env, id, ref) {
+    const index = this.readIndex(slug, env);
+    const versions = index.versions || [];
+    const pos = versions.findIndex((v) => v.id === id);
+    if (pos < 0) return undefined;
+    for (let i = pos; i >= 0; i -= 1) {
+      const file = path.join(this.secretEnvDir(slug, env), `${versions[i].id}.json`);
+      const data = readJson(file, null);
+      if (data && Object.prototype.hasOwnProperty.call(data, ref)) {
+        return data[ref];
+      }
+    }
+    return undefined;
+  }
+
+  /** 版本列表（新的在前）。 */
+  list(slug, env) {
+    const index = this.readIndex(slug, env);
+    const versions = [...(index.versions || [])].reverse();
+    return versions;
+  }
+
+  /** 读某个版本的完整内容。 */
+  read(slug, env, id) {
+    const file = path.join(this.envDir(slug, env), `${id}.env`);
+    if (!fs.existsSync(file)) return null;
+    const content = fs.readFileSync(file, 'utf8');
+    const { vars } = parseEnv(content);
+    const index = this.readIndex(slug, env);
+    const meta = (index.versions || []).find((v) => v.id === id) || null;
+    return { id, content, vars, meta };
+  }
+
+  /**
+   * 某个版本时刻的变量表，密钥已解算成真实值。
+   */
+  resolveAt(slug, env, id) {
+    const v = this.read(slug, env, id);
+    if (!v) return null;
+    return v.vars.map((item) => {
+      const ref = secretRefOf(item.value);
+      if (!ref) return { key: item.key, value: item.value, secretRef: null };
+      const real = this.secretAt(slug, env, id, ref);
+      return {
+        key: item.key,
+        value: real === undefined || real === null ? item.value : real,
+        secretRef: ref,
+      };
+    });
+  }
+
+  /**
+   * 两个版本之间的差异。服务端解算密钥，只回传「是否不同」，不回传明文。
+   */
+  diff(slug, env, fromId, toId) {
+    const a = this.resolveAt(slug, env, fromId);
+    const b = this.resolveAt(slug, env, toId);
+    if (!a || !b) return null;
+    const ma = new Map(a.map((v) => [v.key, v]));
+    const mb = new Map(b.map((v) => [v.key, v]));
+    const keys = [...new Set([...ma.keys(), ...mb.keys()])].sort();
+    const rows = [];
+    for (const key of keys) {
+      const va = ma.get(key);
+      const vb = mb.get(key);
+      const isSecret = Boolean(va && va.secretRef) || Boolean(vb && vb.secretRef);
+      // 值一样**还不够** —— ref 名字变了也是变了（改名 / 换引用）
+      const same = Boolean(va && vb && va.value === vb.value
+        && (va.secretRef || null) === (vb.secretRef || null));
