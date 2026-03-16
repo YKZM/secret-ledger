@@ -398,3 +398,74 @@ export class History {
       // 值一样**还不够** —— ref 名字变了也是变了（改名 / 换引用）
       const same = Boolean(va && vb && va.value === vb.value
         && (va.secretRef || null) === (vb.secretRef || null));
+      rows.push({
+        key,
+        a: va && !isSecret ? va.value : null,
+        b: vb && !isSecret ? vb.value : null,
+        aRef: va && va.secretRef ? va.secretRef : null,
+        bRef: vb && vb.secretRef ? vb.secretRef : null,
+        inA: Boolean(va),
+        inB: Boolean(vb),
+        isSecret,
+        diff: !same,
+      });
+    }
+    return { rows, diffCount: rows.filter((r) => r.diff).length };
+  }
+
+  /**
+   * 目标版本的密钥引用清单（界面上用来标出哪些是密钥）。
+   */
+  refsOfVersion(slug, env, id) {
+    const v = this.read(slug, env, id);
+    return v ? [...refsOf(v.vars)] : [];
+  }
+
+  /**
+   * 当前工作副本是否被外部改过（没走工具直接编辑了 .env）。
+   */
+  externalDrift(slug, env, currentContent) {
+    const versions = this.list(slug, env);
+    if (!versions.length) return false;
+    const newest = versions[0];
+    return newest.hash !== hash(currentContent);
+  }
+
+  /** 删掉某个（组件 × 环境）的全部历史。 */
+  clear(slug, env) {
+    fs.rmSync(this.envDir(slug, env), { recursive: true, force: true });
+    fs.rmSync(this.secretEnvDir(slug, env), { recursive: true, force: true });
+  }
+
+  /** 删掉全部历史（含所有密码副本）。 */
+  clearAll() {
+    fs.rmSync(this.dir, { recursive: true, force: true });
+    fs.rmSync(this.secretDir, { recursive: true, force: true });
+  }
+
+  /** 统计信息（设置页展示）。 */
+  stats() {
+    const out = { envs: 0, versions: 0, secretVersions: 0, dir: this.dir, secretDir: this.secretDir };
+    const walk = (base, cb) => {
+      if (!fs.existsSync(base)) return;
+      for (const slug of fs.readdirSync(base)) {
+        const sdir = path.join(base, slug);
+        if (!fs.statSync(sdir).isDirectory()) continue;
+        for (const env of fs.readdirSync(sdir)) {
+          const edir = path.join(sdir, env);
+          if (!fs.statSync(edir).isDirectory()) continue;
+          cb(slug, env, edir);
+        }
+      }
+    };
+    walk(this.dir, (slug, env, edir) => {
+      out.envs += 1;
+      const index = readJson(path.join(edir, INDEX), null);
+      out.versions += (index && index.versions ? index.versions.length : 0);
+    });
+    walk(this.secretDir, (slug, env, edir) => {
+      out.secretVersions += fs.readdirSync(edir).filter((f) => f.endsWith('.json')).length;
+    });
+    return out;
+  }
+}
