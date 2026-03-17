@@ -198,3 +198,103 @@ export function diffMoments(ctx, fromAt, toAt) {
     }
 
     if (!rows.length) continue;
+    totals.lanes++;
+    rows.sort((a, b) => a.key.localeCompare(b.key));
+    lanes.push({
+      slug: lane.slug,
+      name: lane.name,
+      env: lane.env,
+      fromId: vFrom ? vFrom.id : null,
+      toId: vTo.id,
+      rows,
+    });
+  }
+
+  return { from: fromAt, to: toAt, lanes, totals };
+}
+
+/**
+ * 「自上次以来」—— **每个实例按自己的打卡时间**算。
+ *
+ * 为什么不能直接用 diffMoments(from, to)：
+ *   全局打卡时间只有一个，但你很可能是「昨天看了 redis，今天看了 mysql」——
+ *   用全局时间会把 redis 那边的改动也算进来（它昨天之后就没动过，
+ *   倒也不会错），但把 mysql 昨天之后的改动漏掉（因为全局时间是昨天的）。
+ *
+ *   逐实例的打卡点才是准的：每个实例记「我上次看到它是啥时候」。
+ *   某个实例没打过卡 → 回退到全局打卡时间；连全局也没有 → 这个实例
+ *   不参与（它不是「自上次以来的变化」，它是「一直如此」）。
+ *
+ * @param {object} ctx
+ * @param {object} marks  { 'slug::env': { at, versionId } }
+ * @param {string|null} globalAt 全局打卡时间
+ */
+export function diffSince(ctx, marks, globalAt) {
+  const { history, store } = ctx;
+  const tl = buildTimeline(ctx);
+
+  const versionAt = (lane, at) => {
+    let hit = null;
+    for (const v of lane.versions) {
+      if (String(v.at) <= String(at)) hit = v; else break;
+    }
+    return hit;
+  };
+
+  const lanes = [];
+  const totals = { lanes: 0, added: 0, removed: 0, changed: 0, secretChanged: 0 };
+  const now = new Date().toISOString();
+
+  for (const lane of tl.lanes) {
+    const laneKey = `${lane.slug}::${lane.env}`;
+    const mark = marks[laneKey];
+    const fromAt = (mark && mark.at) || globalAt;
+    if (!fromAt) continue;                 // 没打过卡 → 不参与
+
+    const vFrom = versionAt(lane, fromAt);
+    // 「现在」取**当前工作副本**，不是最后一版快照 ——
+    // 有人绕过工具直接改了 .env，那也该被算进来。
+    const comp = store.get(lane.slug);
+    const curVars = comp ? comp.readEnv(lane.env) : [];
+    const vTo = lane.versions.length ? lane.versions[lane.versions.length - 1] : null;
+    if (!vTo && !curVars.length) continue;
+
+    const sFrom = vFrom ? history.read(lane.slug, lane.env, vFrom.id) : null;
+    if (!sFrom && !curVars.length) continue;
+
+    const fromReal = history.effectiveVars(lane.slug, lane.env,
+      vFrom ? vFrom.id : null, sFrom ? sFrom.vars : []);
+    const toReal = history.effectiveVars(lane.slug, lane.env, null, curVars);
+    const fromRaw = new Map((sFrom ? sFrom.vars : []).map((v) => [v.key, v.value]));
+    const toRaw = new Map(curVars.map((v) => [v.key, v.value]));
+
+    const fromMap = new Map(fromReal.map((v) => [v.key, v.value]));
+    const toMap = new Map(toReal.map((v) => [v.key, v.value]));
+    const rows = [];
+
+    for (const [key, cur] of toMap) {
+      const prev = fromMap.get(key);
+      if (prev === undefined) {
+        rows.push({ key, kind: 'add', from: null, to: toRaw.get(key), secret: isSecretish(toRaw.get(key)) });
+        totals.added++;
+        continue;
+      }
+      if (String(prev) === String(cur)) continue;
+      rows.push({ key, kind: 'change', from: fromRaw.get(key), to: toRaw.get(key), secret: isSecretish(toRaw.get(key)) });
+      totals.changed++;
+      if (isSecretish(toRaw.get(key))) totals.secretChanged++;
+    }
+    for (const [key, prev] of fromMap) {
+      if (toMap.has(key)) continue;
+      rows.push({ key, kind: 'del', from: fromRaw.get(key), to: null, secret: isSecretish(fromRaw.get(key)) });
+      totals.removed++;
+    }
+    if (!rows.length) continue;
+
+    totals.lanes++;
+    rows.sort((a, b) => a.key.localeCompare(b.key));
+    lanes.push({
+      slug: lane.slug,
+      name: lane.name,
+      env: lane.env,
+      laneKey,
