@@ -98,3 +98,103 @@ export function stateAt(timeline, at) {
       if (String(v.at) <= t) hit = v;
       else break; // versions 已按时间升序
     }
+    return {
+      slug: lane.slug,
+      name: lane.name,
+      env: lane.env,
+      type: lane.type,
+      versionId: hit ? hit.id : null,
+      at: hit ? hit.at : null,
+      summary: hit ? hit.summary : '',
+      changed: hit ? hit.changed : 0,
+      added: hit ? hit.added : 0,
+      removed: hit ? hit.removed : 0,
+      secretChanged: hit ? hit.secretChanged : 0,
+      existed: Boolean(hit),
+    };
+  });
+}
+
+/**
+ * 把时间轴切成「日」格子 —— 给界面画刻度用。
+ * 返回每个有事件的日期。
+ */
+export function dayBuckets(events) {
+  const days = new Map();
+  for (const e of events) {
+    const d = String(e.at).slice(0, 10);
+    if (!days.has(d)) days.set(d, []);
+    days.get(d).push(e);
+  }
+  return [...days.entries()].map(([day, list]) => ({ day, count: list.length, events: list }));
+}
+
+/**
+ * 两个时刻之间，整个仓库变了什么。
+ *
+ * 这是「上周三到现在改了什么」的答案 —— 范围是**全仓库**，不是单个组件。
+ * 单个组件的对比有（模块 10），但「上周三整体动了什么」只能靠这个。
+ *
+ * 密钥按**真实值**比 —— 轮换密码时 .env 里那行没变，
+ * 只按引用比会显示「什么都没变」，而密码其实已经换了。
+ * 和版本 diff 是同一个道理。
+ *
+ * **返回里绝不含明文**：密钥只给引用名和掩码。
+ */
+export function diffMoments(ctx, fromAt, toAt) {
+  const { history } = ctx;
+  const tl = buildTimeline(ctx);
+
+  const versionAt = (lane, at) => {
+    let hit = null;
+    for (const v of lane.versions) {
+      if (String(v.at) <= String(at)) hit = v; else break;
+    }
+    return hit;
+  };
+
+  const lanes = [];
+  const totals = { lanes: 0, added: 0, removed: 0, changed: 0, secretChanged: 0 };
+
+  for (const lane of tl.lanes) {
+    const vFrom = versionAt(lane, fromAt);
+    const vTo = versionAt(lane, toAt);
+    if (!vTo) continue;             // toAt 的时候这个实例还不存在
+    if (vFrom && vFrom.id === vTo.id) continue;   // 这段时间它没动过
+
+    const snap = (v) => (v ? history.read(lane.slug, lane.env, v.id) : null);
+    const sFrom = snap(vFrom);
+    const sTo = snap(vTo);
+    if (!sTo) continue;
+
+    // 比较用**解算后的真实值**（密码轮换要看得出来），
+    // 但**返回用原始的 @secret:REF** —— 响应里绝不能出现明文。
+    const fromReal = history.effectiveVars(lane.slug, lane.env,
+      vFrom ? vFrom.id : null, sFrom ? sFrom.vars : []);
+    const toReal = history.effectiveVars(lane.slug, lane.env, vTo.id, sTo.vars);
+    const fromRaw = new Map((sFrom ? sFrom.vars : []).map((v) => [v.key, v.value]));
+    const toRaw = new Map(sTo.vars.map((v) => [v.key, v.value]));
+
+    const fromMap = new Map(fromReal.map((v) => [v.key, v.value]));
+    const toMap = new Map(toReal.map((v) => [v.key, v.value]));
+    const rows = [];
+
+    for (const [key, cur] of toMap) {
+      const prev = fromMap.get(key);
+      if (!prev) {
+        rows.push({ key, kind: 'add', from: null, to: toRaw.get(key), secret: isSecretish(toRaw.get(key)) });
+        totals.added++;
+        continue;
+      }
+      if (String(prev) === String(cur)) continue;
+      rows.push({ key, kind: 'change', from: fromRaw.get(key), to: toRaw.get(key), secret: isSecretish(toRaw.get(key)) });
+      totals.changed++;
+      if (isSecretish(toRaw.get(key))) totals.secretChanged++;
+    }
+    for (const [key, prev] of fromMap) {
+      if (toMap.has(key)) continue;
+      rows.push({ key, kind: 'del', from: fromRaw.get(key), to: null, secret: isSecretish(fromRaw.get(key)) });
+      totals.removed++;
+    }
+
+    if (!rows.length) continue;
