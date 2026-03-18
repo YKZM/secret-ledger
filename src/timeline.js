@@ -298,3 +298,21 @@ export function diffSince(ctx, marks, globalAt) {
       name: lane.name,
       env: lane.env,
       laneKey,
+      since: fromAt,
+      marked: Boolean(mark),
+      fromId: vFrom ? vFrom.id : null,
+      toId: vTo ? vTo.id : null,
+      at: vTo ? vTo.at : null,
+      rows,
+    });
+  }
+
+  lanes.sort((a, b) => String(b.at).localeCompare(String(a.at)));
+  return { at: now, lanes, totals, globalAt: globalAt || null };
+}
+
+/** 值是不是密钥引用 —— 决定返回里给不给明文。 */
+function isSecretish(value) {
+  return typeof value === 'string' && value.startsWith('@secret:');
+}
+
