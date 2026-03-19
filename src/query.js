@@ -198,3 +198,46 @@ export function applyQuery({ query, items, flags = {} }) {
       if (!fields.envs.includes(String(it.env || '').toLowerCase())) continue;
     }
     if (fields.types && fields.types.length) {
+      if (!fields.types.includes(String(it.type || '').toLowerCase())) continue;
+    }
+    if (fields.tags && fields.tags.length) {
+      const tags = (it.tags || []).map((t) => String(t).toLowerCase());
+      if (!fields.tags.some((t) => tags.includes(t))) continue;
+    }
+    if (fields.comps && fields.comps.length) {
+      const c = `${it.component || ''} ${it.slug || ''}`.toLowerCase();
+      if (!fields.comps.some((x) => c.includes(x))) continue;
+    }
+    // 修饰过滤。
+    // 注意：这里的 continue 必须作用在「这一项」上 ——
+    // 写在遍历 flags 的内层循环里等于没过滤。
+    if (wantFlags.includes('reuse') && !reusedKeys.has(it.key)) continue;
+    if (wantFlags.includes('dangling') && !danglingKeys.has(it.key)) continue;
+    // 自由词
+    if (terms.length) {
+      const hay = [
+        it.key, it.component, it.slug, it.env, it.type,
+        ...(it.tags || []),
+      ].filter(Boolean).join(' ').toLowerCase();
+      if (!terms.every((t) => hay.includes(t))) continue;
+    }
+    out.push(it);
+  }
+  return out;
+}
+
+/** 人类可读的「我在找什么」—— 用于界面顶部回显。 */
+export function describeQuery(query) {
+  const bits = [];
+  if (query.roles.length) {
+    const names = { password: '密码', user: '账号', host: '地址', port: '端口' };
+    bits.push(query.roles.map((r) => names[r] || r).join('/'));
+  }
+  if (query.fields.envs) bits.push(`环境 ${query.fields.envs.join('/')}`);
+  if (query.fields.types) bits.push(`类型 ${query.fields.types.join('/')}`);
+  if (query.fields.tags) bits.push(`标签 ${query.fields.tags.join('/')}`);
+  if (query.flags.includes('reuse')) bits.push('复用了的');
+  if (query.flags.includes('dangling')) bits.push('悬空的');
+  if (query.terms.length) bits.push(query.terms.join(' '));
+  return bits.join(' · ') || query.raw;
+}
