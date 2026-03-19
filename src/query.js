@@ -98,3 +98,103 @@ export function parseQuery(text, known = {}) {
   const terms = [];
 
   const envs = (known.envs || []).map((x) => String(x).toLowerCase());
+  const types = (known.types || []).map((x) => String(x).toLowerCase());
+  const tags = (known.tags || []).map((x) => String(x).toLowerCase());
+
+  for (const token of tokenize(raw)) {
+    const lower = token.toLowerCase();
+
+    // 显式字段：env:prod
+    const colon = lower.indexOf(':');
+    if (colon > 0) {
+      const key = lower.slice(0, colon);
+      const val = lower.slice(colon + 1);
+      if (FIELD_PREFIXES.includes(key) && val) {
+        const vals = val.split(',').map((x) => x.trim()).filter(Boolean);
+        if (key === 'role') roles.push(...vals);
+        else if (key === 'env' || key === 'envs') fields.envs.push(...vals);
+        else if (key === 'comp' || key === 'component') fields.comps.push(...vals);
+        else if (key === 'type') fields.types.push(...vals);
+        else if (key === 'tag') fields.tags.push(...vals);
+        continue;
+      }
+    }
+
+    // 角色词和修饰词**互不排斥** ——
+    // 「复用的密码」既有角色(password)也有修饰(reuse)，两个都要认出来。
+    let matched = false;
+    for (const r of ROLE_WORDS) {
+      const hit = r.exact.includes(lower) || r.loose.some((w) => lower.includes(w));
+      if (hit) { roles.push(r.role); matched = true; break; }
+    }
+    for (const m of MODIFIER_WORDS) {
+      const hit = m.exact.includes(lower) || m.loose.some((w) => lower.includes(w));
+      if (hit) { flags.push(m.flag); matched = true; break; }
+    }
+    if (matched) continue;
+
+    // 光秃秃的环境名 / 类型名 / 标签名
+    if (envs.includes(lower)) { fields.envs.push(lower); continue; }
+    if (types.includes(lower)) { fields.types.push(lower); continue; }
+    if (tags.includes(lower)) { fields.tags.push(lower); continue; }
+
+    if (STOPWORDS.has(lower)) continue;
+    terms.push(lower);
+  }
+
+  // 空的字段数组不如没有这个键 —— 后面的过滤逻辑要能区分「没这个条件」
+  for (const k of Object.keys(fields)) {
+    if (!fields[k].length) delete fields[k];
+  }
+
+  return {
+    raw,
+    roles: [...new Set(roles)],
+    flags: [...new Set(flags)],
+    fields,
+    terms,
+  };
+}
+
+/**
+ * 判断一个变量名扮演什么角色。
+ * 用后缀猜，和导入时的启发式同一套逻辑。
+ */
+export function roleOfKey(key) {
+  const k = String(key || '').toLowerCase();
+  if (/(password|passwd|pwd|secret|token|credential|private_key|access_key|api_key|_key)$/.test(k)
+      || /(^|_)(password|passwd|pwd|secret|token|key)($|_)/.test(k)) return 'password';
+  if (/(host|addr|address|endpoint|server|broker|url|uri)$/.test(k)) return 'host';
+  if (/port$/.test(k)) return 'port';
+  if (/(user|username|account|login)$/.test(k)) return 'user';
+  return null;
+}
+
+/**
+ * 把解析结果套到一批候选上。
+ *
+ * @param {object} p
+ * @param {object} p.query  parseQuery 的结果
+ * @param {Array}  p.items  候选，形状 { key, component, slug, env, type, tags, isSecret, ... }
+ * @param {object} p.flags  额外标记，例如 { reusedKeys: Set, danglingKeys: Set }
+ */
+export function applyQuery({ query, items, flags = {} }) {
+  const { roles, fields, terms, flags: wantFlags } = query;
+  const reusedKeys = flags.reusedKeys || new Set();
+  const danglingKeys = flags.danglingKeys || new Set();
+
+  const out = [];
+  for (const it of items) {
+    // 角色过滤。
+    // 「悬空」「复用」是**引用本身有问题**，跟这个键扮演什么角色无关 ——
+    // 一个悬空的 @secret:DB_URL 该被找出来，即使它看起来像个地址。
+    const problemOnly = wantFlags.includes('reuse') || wantFlags.includes('dangling');
+    if (roles.length && !problemOnly) {
+      const r = it.role || roleOfKey(it.key);
+      if (!roles.includes(r)) continue;
+    }
+    // 字段过滤
+    if (fields.envs && fields.envs.length) {
+      if (!fields.envs.includes(String(it.env || '').toLowerCase())) continue;
+    }
+    if (fields.types && fields.types.length) {
