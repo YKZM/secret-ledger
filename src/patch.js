@@ -98,3 +98,103 @@ export function computePatch({ baseVars = [], theirsVars = [], oursVars = [], on
     }
 
     const kind = (t && secretRefOf(t.value)) ? 'secret'
+      : (b && secretRefOf(b.value)) ? 'secret'
+        : 'plain';
+
+    // 风险：把密钥写成明文
+    const warn = kind === 'secret' && op === 'set' && t && !secretRefOf(t.value) && looksSecret(key)
+      ? '会把密钥写成明文'
+      : (op === 'set' && looksSecret(key) && t && !secretRefOf(t.value)
+        ? '这个键看起来像密钥，但源环境里是明文'
+        : null);
+
+    changes.push({
+      key,
+      op,
+      kind,
+      status,
+      reason,
+      warn,
+      base: b ? { value: b.value, ref: secretRefOf(b.value) } : null,
+      ours: o ? { value: o.value, ref: secretRefOf(o.value) } : null,
+      theirs: t ? { value: t.value, ref: secretRefOf(t.value) } : null,
+    });
+  }
+
+  const stats = {
+    total: changes.length,
+    clean: changes.filter((c) => c.status === 'clean').length,
+    noop: changes.filter((c) => c.status === 'noop').length,
+    conflict: changes.filter((c) => c.status === 'conflict').length,
+    warned: changes.filter((c) => c.warn).length,
+  };
+  return { changes, stats };
+}
+
+/**
+ * 把补丁应用到目标变量表。
+ *
+ * @param {object} p
+ * @param {Array} p.oursVars  目标当前变量表
+ * @param {Array} p.changes   computePatch 的结果
+ * @param {object} p.resolutions { [key]: 'theirs' | 'ours' | 'skip' }，缺省 'theirs'
+ * @returns {{vars: Array, applied: Array, skipped: Array}}
+ */
+export function applyPatch({ oursVars = [], changes = [], resolutions = {} }) {
+  // Map 对已存在的 key 重新 set 不会改变它的位置 —— 正好用来做「原地替换」
+  const byKey = new Map(oursVars.map((v) => [v.key, v]));
+  const applied = [];
+  const skipped = [];
+
+  for (const c of changes) {
+    if (c.status === 'noop') { skipped.push({ key: c.key, why: '目标已经一样' }); continue; }
+    const res = resolutions[c.key] || 'theirs';
+    if (res === 'skip') { skipped.push({ key: c.key, why: '用户选择跳过' }); continue; }
+    if (res === 'ours') { skipped.push({ key: c.key, why: '用户选择保留目标的值' }); continue; }
+    if (!RESOLUTIONS.includes(res)) {
+      throw new Error(`未知的处置方式: ${res}`);
+    }
+
+    if (c.op === 'delete') {
+      byKey.delete(c.key);
+    } else {
+      byKey.set(c.key, {
+        key: c.key,
+        value: c.theirs.value,
+        raw: `${c.key}=${c.theirs.value}`,
+        secretRef: secretRefOf(c.theirs.value),
+      });
+    }
+    applied.push({ key: c.key, op: c.op, kind: c.kind });
+  }
+
+  // 顺序 = 目标原有顺序（被替换的原地换，被删的剔掉），新增的追加到末尾
+  const original = new Set(oursVars.map((v) => v.key));
+  const ordered = [];
+  for (const v of oursVars) {
+    if (byKey.has(v.key)) ordered.push(byKey.get(v.key));
+  }
+  for (const [k, v] of byKey) {
+    if (!original.has(k)) ordered.push(v);
+  }
+
+  return { vars: ordered, applied, skipped };
+}
+
+/**
+ * 把补丁变成能安全下发给浏览器的形态。
+ * 密钥一律不出现在返回里 —— 只给 ref 名字和掩码。
+ */
+export function describePatch(changes, opts = {}) {
+  const maskOf = opts.mask || (() => '••••••••');
+  return changes.map((c) => ({
+    key: c.key,
+    op: c.op,
+    kind: c.kind,
+    status: c.status,
+    reason: c.reason,
+    warn: c.warn,
+    base: describeOne(c.base, maskOf),
+    ours: describeOne(c.ours, maskOf),
+    theirs: describeOne(c.theirs, maskOf),
+  }));
