@@ -198,3 +198,11 @@ export function describePatch(changes, opts = {}) {
     ours: describeOne(c.ours, maskOf),
     theirs: describeOne(c.theirs, maskOf),
   }));
+}
+
+/** 一侧（base/ours/theirs）的可下发形态。密钥只给 ref 名字和掩码。 */
+export function describeOne(side, maskOf) {
+  if (!side) return null;
+  if (side.ref) return { ref: side.ref, display: maskOf(), secret: true };
+  return { value: side.value, display: side.value, secret: false };
+}
