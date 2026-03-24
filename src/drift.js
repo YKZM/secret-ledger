@@ -98,3 +98,103 @@ export function diffEnvs(ctx, envA, envB) {
     const bm = new Map((bv || []).map((v) => [v.key, v]));
 
     const onlyA = [];
+    const onlyB = [];
+    const changed = [];
+    const secretChanged = [];
+    const sharedSecret = [];
+
+    for (const [k, v] of am) {
+      aKeys.add(k);
+      if (!bm.has(k)) { onlyA.push(k); continue; }
+      const other = bm.get(k);
+      if (!sameValue(v.value, other.value, resolve)) {
+        changed.push(k);
+        if (secretRefOf(v.value) || secretRefOf(other.value)) secretChanged.push(k);
+      } else if (secretRefOf(v.value) && secretRefOf(v.value) === secretRefOf(other.value)) {
+        // 两边引用的是**同一个**密钥 —— 你的密钥文件是所有环境共享的一份，
+        // 所以这个密码轮换的时候，两边**一起**变。
+        // 把它单拎出来：改密码前要知道会波及几套环境。
+        sharedSecret.push(k);
+      }
+    }
+    for (const k of bm.keys()) {
+      bKeys.add(k);
+      if (!am.has(k)) onlyB.push(k);
+    }
+
+    if (!onlyA.length && !onlyB.length && !changed.length && !sharedSecret.length) continue;
+    perComponent.push({
+      slug: c.slug, name: c.name, type: c.type || '',
+      onlyA, onlyB, changed, secretChanged, sharedSecret,
+      // 这个组件在这个方向上的落差有多大
+      drop: onlyB.length + onlyA.length,
+      valueDiff: changed.length,
+    });
+  }
+
+  return {
+    envA, envB,
+    components: perComponent,
+    totals: {
+      // A 有 B 没有
+      onlyA: perComponent.reduce((n, x) => n + x.onlyA.length, 0),
+      // B 有 A 没有
+      onlyB: perComponent.reduce((n, x) => n + x.onlyB.length, 0),
+      changed: perComponent.reduce((n, x) => n + x.changed.length, 0),
+      secretChanged: perComponent.reduce((n, x) => n + x.secretChanged.length, 0),
+      // 两边共用同一个密钥 —— 轮换密码会**同时**波及两边
+      sharedSecret: perComponent.reduce((n, x) => n + x.sharedSecret.length, 0),
+      components: perComponent.length,
+    },
+  };
+}
+
+/**
+ * 环境顺序：配置里的顺序在前，其余按字母序。
+ */
+function orderedEnvs(ctx) {
+  const { config, store } = ctx;
+  const set = new Set();
+  for (const c of store.list()) for (const e of c.envNames()) set.add(e);
+  const configured = config.envs.map((e) => e.name);
+  const list = [...set];
+  list.sort((a, b) => {
+    const ia = configured.indexOf(a);
+    const ib = configured.indexOf(b);
+    if (ia >= 0 && ib >= 0) return ia - ib;
+    if (ia >= 0) return -1;
+    if (ib >= 0) return 1;
+    return a.localeCompare(b);
+  });
+  return list;
+}
+
+/**
+ * 落差矩阵。
+ *
+ * @param {object} ctx { store, secrets, config }
+ */
+export function buildDriftMatrix(ctx) {
+  const envs = orderedEnvs(ctx);
+  const baselineEnv = ctx.config.baselineEnv;
+
+  // 所有环境两两比一遍
+  const cells = {};
+  const pairs = [];
+  for (let i = 0; i < envs.length; i += 1) {
+    for (let j = i + 1; j < envs.length; j += 1) {
+      const d = diffEnvs(ctx, envs[i], envs[j]);
+      // 落差 = 键集不一样（两个方向加起来）
+      const drop = d.totals.onlyA + d.totals.onlyB;
+      cells[`${envs[i]}|${envs[j]}`] = {
+        a: envs[i], b: envs[j],
+        drop,
+        changed: d.totals.changed,
+        secretChanged: d.totals.secretChanged,
+        components: d.totals.components,
+      };
+      pairs.push({ a: envs[i], b: envs[j], drop, changed: d.totals.changed, components: d.totals.components });
+    }
+  }
+
+  const maxDrop = pairs.reduce((m, p) => Math.max(m, p.drop), 0);
