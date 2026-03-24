@@ -198,3 +198,39 @@ export function buildDriftMatrix(ctx) {
   }
 
   const maxDrop = pairs.reduce((m, p) => Math.max(m, p.drop), 0);
+
+  // 落差榜 —— 最drifted的几对排前面
+  const ranked = pairs.slice().sort((x, y) =>
+    y.drop - x.drop || y.changed - x.changed || x.a.localeCompare(x.a));
+
+  // 每个环境跟基线的落差（单独拎出来，因为这是最常问的）
+  const vsBaseline = {};
+  if (baselineEnv && envs.includes(baselineEnv)) {
+    for (const e of envs) {
+      if (e === baselineEnv) { vsBaseline[e] = { drop: 0, changed: 0, components: 0 }; continue; }
+      const d = diffEnvs(ctx, baselineEnv, e);
+      vsBaseline[e] = {
+        drop: d.totals.onlyA + d.totals.onlyB,
+        changed: d.totals.changed,
+        components: d.totals.components,
+      };
+    }
+  }
+
+  return {
+    envs,
+    baselineEnv,
+    cells,
+    pairs: ranked,
+    vsBaseline,
+    summary: {
+      envs: envs.length,
+      pairs: pairs.length,
+      maxDrop,
+      /** 有落差的环境对数 */
+      drifted: pairs.filter((p) => p.drop > 0).length,
+      /** 差得最远的一对 */
+      worst: ranked[0] || null,
+    },
+  };
+}
