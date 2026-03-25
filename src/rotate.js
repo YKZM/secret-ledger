@@ -98,3 +98,103 @@ function safeGet(secrets, ref) {
  * 那不算包含。所以要求**两侧不是词字符**。
  */
 function containsValue(haystack, needle) {
+  if (typeof haystack !== 'string' || typeof needle !== 'string' || !needle) return false;
+  let from = 0;
+  for (;;) {
+    const i = haystack.indexOf(needle, from);
+    if (i === -1) return false;
+    from = i + 1;
+    const before = i > 0 ? haystack[i - 1] : undefined;
+    const after = i + needle.length < haystack.length ? haystack[i + needle.length] : undefined;
+    const word = (c) => c !== undefined && /[0-9A-Za-z]/.test(c);
+    if (!word(before) && !word(after)) return true;
+  }
+}
+
+/**
+ * 一个密钥的影响面。
+ *
+ * @param {object} ctx { root, store, secrets }
+ * @param {string} ref 密钥引用名
+ */
+export function analyzeSecret(ctx, ref) {
+  const { store } = ctx;
+  const { values, current } = secretValueHistory(ctx, ref);
+  const oldValues = values.filter((v) => v !== current);
+
+  const referenced = [];   // 正常引用 @secret:REF
+  const embeddedNow = [];  // 内嵌当前密码
+  const embeddedOld = [];  // 内嵌旧密码 —— 已经坏了
+
+  for (const c of store.list()) {
+    for (const env of c.envNames()) {
+      for (const v of c.readEnv(env)) {
+        const place = {
+          slug: c.slug, name: c.name, env, key: v.key,
+          type: c.type || '',
+        };
+        if (secretRefOf(v.value) === ref) {
+          referenced.push({ ...place, kind: 'reference' });
+          continue;
+        }
+        // 不是引用 —— 看看值里有没有藏着密码
+        if (secretRefOf(v.value)) continue;   // 引用别的密钥，不算
+        const val = v.value;
+        if (current !== undefined && containsValue(val, current)) {
+          embeddedNow.push({ ...place, kind: 'embedded-current' });
+          continue;
+        }
+        for (const old of oldValues) {
+          if (containsValue(val, old)) {
+            embeddedOld.push({ ...place, kind: 'embedded-old' });
+            break;
+          }
+        }
+      }
+    }
+  }
+
+  return {
+    ref,
+    exists: current !== undefined,
+    // 当前密码有多少个历史值 —— >0 说明轮换过
+    rotations: oldValues.length,
+    referenced,
+    embeddedNow,
+    embeddedOld,
+    instances: [...new Set(referenced.map((p) => `${p.slug}::${p.env}`))].length,
+    summary: {
+      referenced: referenced.length,
+      embeddedNow: embeddedNow.length,
+      embeddedOld: embeddedOld.length,
+      /** 需要动手改的地方 */
+      actionNeeded: embeddedOld.length,
+    },
+  };
+}
+
+/**
+ * 所有密钥的影响面 —— 只挑出**有问题**的。
+ *
+ * @param {object} ctx
+ */
+export function analyzeAllSecrets(ctx) {
+  const { store } = ctx;
+  const refs = new Set();
+  for (const c of store.list()) {
+    for (const env of c.envNames()) {
+      for (const v of c.readEnv(env)) {
+        const ref = secretRefOf(v.value);
+        if (ref) refs.add(ref);
+      }
+    }
+  }
+  const list = [...refs].sort().map((ref) => analyzeSecret(ctx, ref));
+  return {
+    secrets: list,
+    summary: {
+      total: list.length,
+      /** 轮换过、但有连接串还指着老密码 */
+      stale: list.filter((s) => s.embeddedOld.length).length,
+      /** 内嵌当前密码 —— 现在能用，但脆 */
+      embedded: list.filter((s) => s.embeddedNow.length).length,
