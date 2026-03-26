@@ -198,3 +198,7 @@ export function analyzeAllSecrets(ctx) {
       stale: list.filter((s) => s.embeddedOld.length).length,
       /** 内嵌当前密码 —— 现在能用，但脆 */
       embedded: list.filter((s) => s.embeddedNow.length).length,
+      rotated: list.filter((s) => s.rotations > 0).length,
+    },
+  };
+}
