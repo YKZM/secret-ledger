@@ -98,3 +98,103 @@ export function buildLineage(ctx, name) {
         if (!users.has(ref)) users.set(ref, []);
         users.get(ref).push({ slug: c.slug, name: c.name, env, key: v.key });
       }
+    }
+  }
+
+  // ── 3. 历史里，每个 ref 活过哪些版本 ─────────────────────────
+  /** @type {Map<string, {id:string, at:string|null, slug:string, env:string}[]>} */
+  const lifetimes = new Map();
+  if (history) {
+    for (const c of store.list()) {
+      for (const env of c.envNames()) {
+        let index;
+        try { index = history.readIndex(c.slug, env); } catch { continue; }
+        for (const v of index.versions || []) {
+          // 该版本的 .env 里出现过哪些 ref
+          const vars = history.read(c.slug, env, v.id);
+          if (!vars) continue;
+          for (const item of vars.vars || []) {
+            const ref = secretRefOf(item.value);
+            if (!ref) continue;
+            if (!lifetimes.has(ref)) lifetimes.set(ref, []);
+            lifetimes.get(ref).push({ id: v.id, at: v.at || null, slug: c.slug, env });
+          }
+        }
+      }
+    }
+  }
+
+  // ── 4. 拼世系 ────────────────────────────────────────────────
+  /** 所有出现过的 ref 名（当前 + 历史 + 改名两端）。 */
+  const allNames = new Set();
+  for (const k of users.keys()) allNames.add(k);
+  for (const k of lifetimes.keys()) allNames.add(k);
+  for (const [, list] of renames) {
+    for (const r of list) { allNames.add(r.from); allNames.add(r.to); }
+  }
+
+  /**
+   * 往上追：这个名字是从哪个名字改来的？
+   * 改名是单向的（新名字从旧名字来），所以往上追要顺着
+   * 「谁变成了我」这条边反着走。
+   */
+  const parentOf = new Map();
+  for (const [, list] of renames) {
+    for (const r of list) {
+      // 同一个目标可能被改过多次 —— 取**最早**的那次作为父
+      const prev = parentOf.get(r.to);
+      if (!prev || (r.at && prev.at && r.at < prev.at)) parentOf.set(r.to, r);
+    }
+  }
+
+  /** 往下追：这个名字改成了谁？ */
+  const childrenOf = new Map();
+  for (const [, list] of renames) {
+    for (const r of list) {
+      if (!childrenOf.has(r.from)) childrenOf.set(r.from, []);
+      childrenOf.get(r.from).push(r);
+    }
+  }
+
+  const lineageOf = (start) => {
+    // 往上：祖先链
+    const ancestors = [];
+    const seen = new Set([start]);
+    let cur = start;
+    for (;;) {
+      const p = parentOf.get(cur);
+      if (!p || seen.has(p.from)) break;
+      seen.add(p.from);
+      ancestors.unshift({
+        name: p.from, renamedAt: p.at, actor: p.actor,
+        from: p.from, to: p.to,
+      });
+      cur = p.from;
+    }
+    // 往下：后代链
+    const descendants = [];
+    const seen2 = new Set([start]);
+    let frontier = [start];
+    while (frontier.length) {
+      const next = [];
+      for (const f of frontier) {
+        for (const c of childrenOf.get(f) || []) {
+          if (seen2.has(c.to)) continue;
+          seen2.add(c.to);
+          descendants.push({ name: c.to, renamedAt: c.at, actor: c.actor, from: c.from, to: c.to });
+          next.push(c.to);
+        }
+      }
+      frontier = next;
+    }
+    return { ancestors, descendants };
+  };
+
+  const one = (n) => {
+    const { ancestors, descendants } = lineageOf(n);
+    const live = users.get(n) || [];
+    const life = lifetimes.get(n) || [];
+    // 最后一次被使用 —— 从历史里取最新的那条
+    const last = life.slice().sort((a, b) => String(b.at).localeCompare(String(a.at)))[0] || null;
+    return {
+      name: n,
