@@ -198,3 +198,42 @@ export function buildLineage(ctx, name) {
     const last = life.slice().sort((a, b) => String(b.at).localeCompare(String(a.at)))[0] || null;
     return {
       name: n,
+      ancestors,
+      descendants,
+      current: {
+        instances: live.length,
+        places: live,
+      },
+      alive: live.length > 0,
+      /**
+       * 「悬空」= 这个名字**已经被改名改走了**，却还有人引用它。
+       *
+       * 方向很重要：改名的**新名**是正常的（它是接班人），
+       * 旧的**原名**如果还在被人引用，那才是漏改 —— 那些引用指向的是
+       * 一个已经被删掉的名字。
+       */
+      dangling: live.length > 0 && descendants.length > 0,
+      history: {
+        versions: life.length,
+        first: life.slice().sort((a, b) => String(a.at).localeCompare(String(b.at)))[0] || null,
+        last,
+      },
+    };
+  };
+
+  const wanted = name ? [name] : [...allNames].sort();
+  // 只列**改过名**的 —— 没改过名的没有世系可言，
+  // 混进来只会让这一块变成密钥清单的重复
+  const list = wanted.map(one).filter((l) => l.ancestors.length || l.descendants.length);
+
+  return {
+    name: name || null,
+    lineages: list,
+    summary: {
+      names: allNames.size,
+      withLineage: list.filter((l) => l.ancestors.length || l.descendants.length).length,
+      dangling: list.filter((l) => l.dangling).length,
+      alive: list.filter((l) => l.alive).length,
+    },
+  };
+}
