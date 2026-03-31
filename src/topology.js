@@ -98,3 +98,103 @@ function splitHostPort(s) {
  * @returns {{scheme:string|null, host:string|null, port:string|null,
  *            user:string|null, password:string|null, db:string|null, isUrl:boolean}|null}
  */
+export function parseEndpoint(raw) {
+  if (typeof raw !== 'string') return null;
+  const v = raw.trim();
+  if (!v) return null;
+
+  const m = /^([a-zA-Z][a-zA-Z0-9+.\-]*):\/\/(.*)$/.exec(v);
+  if (m) {
+    const scheme = m[1].toLowerCase();
+    let rest = m[2];
+    let db = null;
+    const slash = rest.indexOf('/');
+    if (slash >= 0) {
+      const tail = rest.slice(slash + 1).split(/[?#]/)[0];
+      rest = rest.slice(0, slash);
+      if (tail) db = decodeURIComponent(tail);
+    }
+    let user = null;
+    let password = null;
+    const at = rest.lastIndexOf('@');
+    if (at >= 0) {
+      const userinfo = rest.slice(0, at);
+      rest = rest.slice(at + 1);
+      const colon = userinfo.indexOf(':');
+      if (colon >= 0) {
+        user = userinfo.slice(0, colon) || null;
+        password = userinfo.slice(colon + 1) || null;
+      } else {
+        user = userinfo || null;
+      }
+    }
+    const hp = splitHostPort(rest);
+    if (!hp.host) return null;
+    return { scheme, host: hp.host, port: hp.port, user, password, db, isUrl: true };
+  }
+
+  // 裸端点 / 裸主机
+  if (/^\[[0-9A-Fa-f:]+\](:\d+)?$/.test(v) || /^[a-zA-Z0-9]([a-zA-Z0-9.\-_]*[a-zA-Z0-9])?$/.test(v)) {
+    const hp = splitHostPort(v);
+    if (!hp.host || /^\d+$/.test(hp.host)) return null;   // 纯数字是端口，不是主机
+    return { scheme: null, host: hp.host, port: hp.port, user: null, password: null, db: null, isUrl: false };
+  }
+  return null;
+}
+
+/** 裸主机能不能当「消费方」？ */
+function bareHostUsable(host) {
+  if (!host || host.length < MIN_HOST_LEN) return false;
+  if (host === 'localhost') return true;
+  return host.includes('.') || host.startsWith('[');
+}
+
+/** 边在图里的分量。 */
+export const EDGE_KINDS = {
+  host: '地址',
+  port: '端口',
+  user: '用户名',
+  db: '库名',
+  credential: '凭据',
+};
+
+/** 取密钥后端的当前值 —— 拿不到就返回 undefined，不报错。 */
+function makeResolver(secrets) {
+  if (!secrets) return () => undefined;
+  return (ref) => {
+    try { return secrets.get(ref); } catch { return undefined; }
+  };
+}
+
+/** 一条边的两端都带上，方便前端直接画。 */
+function refOf(node) {
+  return {
+    slug: node.slug, name: node.name, env: node.env, key: node.key,
+    type: node.type || '', secret: node.secret, secretRef: node.secretRef,
+  };
+}
+
+/**
+ * 建拓扑。
+ *
+ * @param {object} ctx { store, secrets }
+ */
+export function buildTopology(ctx) {
+  const { store } = ctx;
+  const resolve = makeResolver(ctx.secrets);
+
+  // ── 1. 摊开所有「实例里的变量」，顺带解析端点 ────────────────
+  /** @type {Map<string, object>} nodeId -> node */
+  const nodeMap = new Map();
+
+  for (const c of store.list()) {
+    for (const env of c.envNames()) {
+      for (const v of c.readEnv(env)) {
+        const ref = secretRefOf(v.value);
+        const resolved = ref ? resolve(ref) : v.value;
+        const value = typeof resolved === 'string' ? resolved : null;
+        const node = {
+          id: `${c.slug}::${env}::${v.key}`,
+          slug: c.slug, name: c.name, env, key: v.key,
+          type: c.type || '',
+          secret: Boolean(ref),
