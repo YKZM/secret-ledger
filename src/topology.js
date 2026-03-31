@@ -198,3 +198,103 @@ export function buildTopology(ctx) {
           slug: c.slug, name: c.name, env, key: v.key,
           type: c.type || '',
           secret: Boolean(ref),
+          secretRef: ref || null,
+          value: ref ? null : v.value,
+          resolved: value,
+          endpoint: parseEndpoint(value),
+          // 「这个变量明文里装着密钥」—— 待会儿才算，这里先占位
+          valueHidden: false,
+        };
+        nodeMap.set(node.id, node);
+      }
+    }
+  }
+  const nodes = [...nodeMap.values()];
+
+  /** 值 -> 拥有这个值的节点们（精确比对用）。 */
+  const byValue = new Map();
+  for (const n of nodes) {
+    if (typeof n.resolved !== 'string' || !n.resolved) continue;
+    if (!byValue.has(n.resolved)) byValue.set(n.resolved, []);
+    byValue.get(n.resolved).push(n);
+  }
+
+  // ── 1b. 标出「明文里装着密钥」的变量 ──────────────────────────
+  //   WORKER_QUEUE_URL = "redis://:明文密码@host:6379/1"
+  // 这个变量自己不是密钥，但它**带着**密钥。
+  // 它的值绝不能进响应。
+  for (const n of nodes) {
+    if (n.secret) { n.valueHidden = true; continue; }
+    const e = n.endpoint;
+    if (!e || !e.password) continue;
+    // 密码跟某个密钥的**真实值**一模一样 → 它就是那个密钥的明文
+    for (const cand of byValue.get(e.password) || []) {
+      if (cand.secret) { n.valueHidden = true; break; }
+    }
+  }
+
+  // ── 2. 找边 ──────────────────────────────────────────────────
+  const edges = [];
+  const ambiguous = [];
+  const seenEdge = new Set();
+
+  const addEdge = (consumer, provider, kind, confidence) => {
+    if (!provider || provider.id === consumer.id) return;
+    const ekey = `${consumer.id}|${provider.id}|${kind}`;
+    if (seenEdge.has(ekey)) return;
+    seenEdge.add(ekey);
+    edges.push({
+      consumer: refOf(consumer),
+      provider: refOf(provider),
+      kind,
+      confidence,
+      sameComponent: consumer.slug === provider.slug,
+    });
+  };
+
+  for (const consumer of nodes) {
+    const e = consumer.endpoint;
+    if (!e || !e.host) continue;
+    // 裸主机当消费方得太保守：localhost / 127.0.0.1 到处都是
+    if (!e.isUrl && !bareHostUsable(e.host)) continue;
+
+    // ── 地址命中 ───────────────────────────────────────────────
+    // **只认「裸地址」当提供方**。连接串自己也含 host，
+    // 但连接串是**消费方**，让它当提供方会把方向搞反
+    // （「MySQL 的地址依赖了网关的 URL」—— 听着就荒谬）。
+    const owners = nodes.filter((n) =>
+      n.endpoint && n.endpoint.host === e.host && !n.endpoint.isUrl);
+    const ownerComps = new Set(owners.map((o) => o.slug));
+    /** @type {object[]} */
+    const hostHits = owners.filter((o) => o.id !== consumer.id);
+    if (!hostHits.length) continue;
+
+    // ── 端口命中（纯端口变量） ──────────────────────────────────
+    const portHits = e.port ? (byValue.get(e.port) || []) : [];
+
+    // 说不好指向谁 —— 同一个地址好几个组件都在用
+    const markAmbiguous = () => {
+      if (ambiguous.some((a) => a.consumerKey === `${consumer.slug}::${consumer.env}::${consumer.key}`)) return;
+      ambiguous.push({
+        consumer: refOf(consumer),
+        host: e.host,
+        candidates: owners.map((o) => ({ slug: o.slug, name: o.name, env: o.env, key: o.key })),
+      });
+    };
+
+    for (const hp of hostHits) {
+      // 同一个组件、**同一个环境**里的端口 → 强证据
+      const sameEnvPort = portHits.filter((p) => p.slug === hp.slug && p.env === hp.env);
+      const sameCompPort = portHits.filter((p) => p.slug === hp.slug);
+
+      let confidence;
+      if (sameEnvPort.length) confidence = 'strong';
+      else if (sameCompPort.length) confidence = 'medium';
+      else if (ownerComps.size === 1) confidence = 'weak';
+      else {
+        markAmbiguous();
+        continue;
+      }
+
+      addEdge(consumer, hp, 'host', confidence);
+
