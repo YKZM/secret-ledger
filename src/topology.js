@@ -398,3 +398,103 @@ export function buildTopology(ctx) {
     if (e.sameComponent) continue;
     touchComp(e.consumer.slug).out += 1;
     touchComp(e.provider.slug).in += 1;
+  }
+
+  // ── 5. 分层：被依赖的在下，靠上的依赖它 ──────────────────────
+  const layers = computeLayers([...compMap.keys()], compEdges);
+
+  const components = [...compMap.values()].map((c) => ({
+    ...c,
+    layer: layers.get(c.slug) ?? 0,
+    role: c.out && c.in ? 'both' : c.out ? 'consumer' : c.in ? 'provider' : 'isolated',
+  }));
+
+  return {
+    nodes: nodes.map((n) => ({
+      id: n.id, slug: n.slug, name: n.name, env: n.env, key: n.key,
+      type: n.type, secret: n.secret, secretRef: n.secretRef,
+      // **值可能带出密钥明文** —— 比如
+      //   WORKER_QUEUE_URL = "redis://:明文密码@10.0.3.11:6379/1"
+      // 这个变量本身不是密钥，但它**装着**密钥。
+      // 拓扑回答的是「谁连着谁」，不需要值本身 ——
+      // 而值一旦进了响应，就等于开了一个新的明文出口。
+      // 所以：值里含密钥 → 一个字都不给。
+      value: n.valueHidden ? null : n.value,
+      valueHidden: Boolean(n.valueHidden),
+    })),
+    edges,
+    components,
+    compEdges: [...compEdges.values()],
+    warnings,
+    ambiguous,
+    summary: {
+      components: compMap.size,
+      variables: nodes.length,
+      edges: edges.length,
+      links: compEdges.size,
+      warnings: warnings.length,
+      ambiguous: ambiguous.length,
+    },
+  };
+}
+
+/**
+ * 分层：被依赖的在下（layer 0），依赖别人的在上。
+ * 有环（互相引用）时断开那条边，别让层数炸掉。
+ */
+function computeLayers(slugs, compEdges) {
+  /** @type {Map<string, string[]>} consumer -> providers */
+  const deps = new Map();
+  for (const e of compEdges.values()) {
+    if (e.from === e.to) continue;
+    if (!deps.has(e.from)) deps.set(e.from, []);
+    deps.get(e.from).push(e.to);
+  }
+  const layer = new Map();
+  const state = new Map(); // 0 未访问 1 在栈上 2 完成
+
+  const visit = (n) => {
+    if (state.get(n) === 2) return layer.get(n) ?? 0;
+    if (state.get(n) === 1) return 0; // 环 —— 这条边不参与分层
+    state.set(n, 1);
+    let best = 0;
+    for (const p of deps.get(n) || []) best = Math.max(best, visit(p) + 1);
+    state.set(n, 2);
+    layer.set(n, best);
+    return best;
+  };
+
+  for (const s of slugs) visit(s);
+  return layer;
+}
+
+/**
+ * 影响面：改了这个变量的值，谁会跟着断。
+ *
+ * 边是「消费方 → 提供方」。所以提供方的爆炸半径 =
+ * 所有**传递地**依赖它的消费方。
+ *
+ * @param {object} ctx { store, secrets }
+ * @param {string} slug 提供方组件
+ * @param {string} key  提供方变量名
+ * @param {string} [env] 只看某一个实例；不给就所有实例都算
+ */
+export function blastRadius(ctx, slug, key, env) {
+  const topo = buildTopology(ctx);
+  const providers = topo.nodes.filter(
+    (n) => n.slug === slug && n.key === key && (!env || n.env === env),
+  );
+  if (!providers.length) {
+    return { slug, key, env: env || null, direct: [], transitive: [], instances: [], providers: [] };
+  }
+
+  // 反向索引：providerId -> 直接依赖它的消费方
+  const consumersOf = new Map();
+  for (const e of topo.edges) {
+    const pid = `${e.provider.slug}::${e.provider.env}::${e.provider.key}`;
+    const cid = `${e.consumer.slug}::${e.consumer.env}::${e.consumer.key}`;
+    if (!consumersOf.has(pid)) consumersOf.set(pid, []);
+    consumersOf.get(pid).push(cid);
+  }
+
+  const providerIds = new Set(providers.map((p) => p.id));
