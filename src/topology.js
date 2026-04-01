@@ -298,3 +298,103 @@ export function buildTopology(ctx) {
 
       addEdge(consumer, hp, 'host', confidence);
 
+      // 端口：优先同环境的
+      if (sameEnvPort.length) {
+        for (const pp of sameEnvPort) addEdge(consumer, pp, 'port', 'strong');
+      } else if (sameCompPort.length) {
+        for (const pp of sameCompPort) addEdge(consumer, pp, 'port', 'medium');
+      }
+
+      // 用户名 / 库名：只在**同一个组件、同一个环境**里认 ——
+      // 不然 `root` 这种值到处连；同环境才说得清是哪一个实例的用户名
+      if (confidence === 'strong') {
+        if (e.user) {
+          for (const up of byValue.get(e.user) || []) {
+            if (up.slug === hp.slug && up.env === hp.env) addEdge(consumer, up, 'user', 'strong');
+          }
+        }
+        if (e.db && !GENERIC_DB.has(e.db.toLowerCase())) {
+          for (const dp of byValue.get(e.db) || []) {
+            if (dp.slug === hp.slug && dp.env === hp.env) addEdge(consumer, dp, 'db', 'strong');
+          }
+        }
+      }
+    }
+
+    // ── 凭据：连的是同一个服务，它的密码你换了，消费方八成也要跟着改 ──
+    // 「weak」的地址边也算 —— 那个意思是「这个地址全仓库只有这一个组件用」，
+    // 说的仍然是同一个服务。
+    const myId = `${consumer.slug}::${consumer.env}::${consumer.key}`;
+    const strongTargets = edges
+      .filter((ed) => ed.kind === 'host' && ed.confidence !== 'medium'
+        && `${ed.consumer.slug}::${ed.consumer.env}::${ed.consumer.key}` === myId)
+      .map((ed) => ed.provider);
+    for (const t of strongTargets) {
+      for (const cand of nodes) {
+        if (cand.secret && cand.slug === t.slug && cand.env === t.env) {
+          addEdge(consumer, cand, 'credential', 'strong');
+        }
+      }
+    }
+  }
+
+  // ── 3. 警告：密钥明文嵌在连接串里 ────────────────────────────
+  const warnings = [];
+  const warnSeen = new Set();
+  for (const consumer of nodes) {
+    const e = consumer.endpoint;
+    if (!e || !e.password) continue;
+    for (const cand of byValue.get(e.password) || []) {
+      if (!cand.secret) continue;
+      const k = `${consumer.id}::${cand.secretRef}`;
+      if (warnSeen.has(k)) continue;
+      warnSeen.add(k);
+      warnings.push({
+        type: 'secret-embedded',
+        slug: consumer.slug, name: consumer.name,
+        env: consumer.env, key: consumer.key,
+        secretRef: cand.secretRef,
+        providerSlug: cand.slug, providerName: cand.name,
+        providerKey: cand.key, providerEnv: cand.env,
+      });
+    }
+  }
+
+  // ── 4. 组件级图（给布局用） ─────────────────────────────────
+  const compMap = new Map();
+  const touchComp = (slug) => {
+    if (!compMap.has(slug)) {
+      const c = store.get(slug);
+      compMap.set(slug, {
+        slug, name: c ? c.name : slug, type: c ? (c.type || '') : '',
+        envs: c ? c.envNames() : [],
+        out: 0, in: 0,
+      });
+    }
+    return compMap.get(slug);
+  };
+  for (const c of store.list()) touchComp(c.slug);
+
+  const compEdges = new Map();
+  for (const e of edges) {
+    const k = `${e.consumer.slug}->${e.provider.slug}`;
+    if (!compEdges.has(k)) {
+      compEdges.set(k, {
+        from: e.consumer.slug, to: e.provider.slug,
+        fromName: e.consumer.name, toName: e.provider.name,
+        count: 0, kinds: {}, samples: [],
+      });
+    }
+    const ce = compEdges.get(k);
+    ce.count += 1;
+    ce.kinds[e.kind] = (ce.kinds[e.kind] || 0) + 1;
+    if (ce.samples.length < 8) {
+      ce.samples.push({
+        consumerKey: e.consumer.key, consumerEnv: e.consumer.env,
+        providerKey: e.provider.key, providerEnv: e.provider.env,
+        kind: e.kind, confidence: e.confidence,
+      });
+    }
+    if (e.sameComponent) continue;
+    touchComp(e.consumer.slug).out += 1;
+    touchComp(e.provider.slug).in += 1;
