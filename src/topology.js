@@ -498,3 +498,52 @@ export function blastRadius(ctx, slug, key, env) {
   }
 
   const providerIds = new Set(providers.map((p) => p.id));
+  const direct = new Set();
+  const transitive = new Set();
+  const seen = new Set(providerIds);
+
+  let frontier = [...providerIds];
+  for (const pid of frontier) {
+    for (const cid of consumersOf.get(pid) || []) {
+      if (seen.has(cid)) continue;
+      direct.add(cid);
+      seen.add(cid);
+    }
+  }
+  frontier = [...direct];
+  while (frontier.length) {
+    const next = [];
+    for (const cid of frontier) {
+      for (const nid of consumersOf.get(cid) || []) {
+        if (seen.has(nid)) continue;
+        seen.add(nid);
+        transitive.add(nid);
+        next.push(nid);
+      }
+    }
+    frontier = next;
+  }
+
+  const byId = new Map(topo.nodes.map((n) => [n.id, n]));
+  const toRef = (id) => {
+    const n = byId.get(id);
+    if (!n) return null;
+    return { slug: n.slug, name: n.name, env: n.env, key: n.key, secret: n.secret };
+  };
+
+  const instances = new Map();
+  for (const id of [...direct, ...transitive]) {
+    const n = toRef(id);
+    if (!n) continue;
+    const k = `${n.slug}::${n.env}`;
+    if (!instances.has(k)) instances.set(k, { slug: n.slug, name: n.name, env: n.env });
+  }
+
+  return {
+    slug, key, env: env || null,
+    providers: providers.map((p) => ({ slug: p.slug, name: p.name, env: p.env, key: p.key })),
+    direct: [...direct].map(toRef).filter(Boolean),
+    transitive: [...transitive].map(toRef).filter(Boolean),
+    instances: [...instances.values()],
+  };
+}
