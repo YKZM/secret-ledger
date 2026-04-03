@@ -198,3 +198,103 @@ export function buildLifeline(ctx, key) {
       }
 
       // 当前工作副本可能比最后一版新（有人直接改了 .env，或者改了还没入库）
+      if (prev) {
+        const live = { ...curState, resolved: curRef ? resolve(curRef) : undefined };
+        const op = transition(prev, live);
+        if (op) {
+          events.push({
+            at: null,
+            version: null,
+            op,
+            live: true,
+            slug: c.slug,
+            env,
+            from: shapeValue(prev),
+            to: shapeValue(live),
+            fromRef: prev.ref,
+            toRef: live.ref,
+            isSecret: Boolean(prev.ref || live.ref),
+            rotated: op === 'rotate',
+            summary: '当前工作副本（还没进历史）',
+            action: 'live',
+          });
+        }
+      }
+
+      const firstEvent = events.find((e) => e.op === 'add') || events[0] || null;
+      const lastEvent = events.length ? events[events.length - 1] : null;
+
+      // 邻近变量：同一个前缀的兄弟键（REDIS_PASSWORD → REDIS_HOST / REDIS_PORT）
+      const prefix = String(key).includes('_')
+        ? String(key).slice(0, String(key).lastIndexOf('_') + 1)
+        : '';
+      const siblings = prefix
+        ? curVars.filter((v) => v.key !== key && v.key.startsWith(prefix))
+          .slice(0, 8)
+          .map((v) => ({ key: v.key, isSecret: Boolean(secretRefOf(v.value)) }))
+        : [];
+
+      const lane = {
+        slug: c.slug,
+        name: c.name,
+        env,
+        type: c.type || '',
+        present: curState.present,
+        isSecret: Boolean(curRef),
+        secretRef: curRef,
+        value: curState.present && !curRef ? curState.raw : null,
+        group,
+        groupResolved: curRef ? resolve(curRef) !== undefined : null,
+        siblings,
+        versions: total,
+        scanned: scanned.length,
+        truncated,
+        firstSeen: firstEvent ? firstEvent.at : null,
+        lastChange: lastEvent ? (lastEvent.at || 'live') : null,
+        events,
+      };
+      lanes.push(lane);
+      for (const e of events) {
+        if (!e.at) continue;             // 「还没进历史」的事件没有时间
+        allEvents.push({ ...e, slug: c.slug, name: c.name, env, laneKey: `${c.slug}::${env}` });
+      }
+    }
+  }
+
+  allEvents.sort((a, b) => String(b.at).localeCompare(String(a.at)));
+
+  const present = lanes.filter((l) => l.present);
+  const absent = lanes.filter((l) => !l.present);
+  const withEvents = lanes.filter((l) => l.events.length);
+  const valueGroups = new Set(present.map((l) => l.group));
+
+  // 「同名不同值」：**同一个环境里，不同组件**上的同一个变量，值不一样。
+  //
+  // 为什么不把「同一组件 dev 和 prod 值不同」也算进去：
+  //   那是**正常**的 —— dev 就该连 127.0.0.1。报出来就成了天天响的狼来了。
+  // 真正可疑的是同一个环境里的**跨组件**撞名：
+  //   `mysql::prod` 的 MYSQL_HOST 和 `backup::prod` 的 MYSQL_HOST 不一样，
+  //   多半是复制粘贴完忘了改。
+  const byEnv = new Map();
+  for (const l of present) {
+    if (!byEnv.has(l.env)) byEnv.set(l.env, []);
+    byEnv.get(l.env).push(l);
+  }
+  const clashes = [];
+  for (const [env, list] of byEnv) {
+    const gs = new Set(list.map((l) => l.group));
+    if (gs.size > 1) {
+      clashes.push({
+        env,
+        groups: gs.size,
+        components: list.map((l) => ({
+          slug: l.slug, name: l.name, group: l.group,
+        })),
+      });
+    }
+  }
+  clashes.sort((a, b) => a.env.localeCompare(b.env));
+
+  const summary = {
+    lanes: lanes.length,
+    present: present.length,
