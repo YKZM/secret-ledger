@@ -98,3 +98,103 @@ export function collectKeys(ctx) {
       components: k.components.size,
       envs: k.envs.size,
       secret: k.secret,
+      gone: k.instances === 0,
+    }))
+    .sort((a, b) => b.instances - a.instances || a.key.localeCompare(b.key));
+}
+
+/**
+ * 某个变量在某个实例的「某个时刻」是什么样。
+ *
+ * @returns {{present:boolean, raw:string|null, ref:string|null, resolved:string|undefined}}
+ */
+function stateAt(ctx, slug, env, vars, key) {
+  const item = vars ? vars.find((v) => v.key === key) : null;
+  if (!item) return { present: false, raw: null, ref: null, resolved: undefined };
+  const ref = secretRefOf(item.value);
+  return { present: true, raw: item.value, ref, resolved: undefined };
+}
+
+/** 两个时刻的状态之间发生了什么。 */
+function transition(prev, next) {
+  if (!prev.present && next.present) return 'add';
+  if (prev.present && !next.present) return 'del';
+  if (prev.present && next.present) {
+    if (prev.raw !== next.raw) return 'set';
+    // .env 里那行没变，但密码被轮换过 —— ref 名一样，真实值不一样。
+    // 不看真实值的话，「密码换了」这件事在历史里根本看不见。
+    if (prev.ref && next.ref && prev.ref === next.ref) {
+      const a = prev.resolved;
+      const b = next.resolved;
+      if (a !== undefined && b !== undefined && a !== b) return 'rotate';
+      if ((a === undefined) !== (b === undefined)) return 'rotate';
+    }
+    return null;
+  }
+  return null;
+}
+
+/**
+ * 建一条变量生命线。
+ *
+ * @param {object} ctx { store, history, secrets }
+ * @param {string} key 变量名
+ */
+export function buildLifeline(ctx, key) {
+  const { store, history } = ctx;
+  const resolve = makeResolver(ctx.secrets);
+  const lanes = [];
+  const allEvents = [];
+
+  // 值分组：同一个号 = 同一个值。号码只在本次响应里有意义。
+  const groups = new Map();
+  let groupSeq = 0;
+  const groupOf = (gkey) => {
+    if (!groups.has(gkey)) groups.set(gkey, (groupSeq += 1));
+    return groups.get(gkey);
+  };
+
+  for (const c of store.list()) {
+    for (const env of c.envNames()) {
+      const curVars = c.readEnv(env);
+      const curState = stateAt(ctx, c.slug, env, curVars, key);
+      const curRef = curState.ref;
+
+      // 当前值属于哪一组（密钥用**解算后的真实值**比，明文用字面值比）
+      let group = null;
+      if (curState.present) {
+        const gkey = curRef
+          ? `s:${resolve(curRef) ?? `ref:${curRef}`}`
+          : `p:${curState.raw}`;
+        group = groupOf(gkey);
+      }
+
+      const index = history.readIndex(c.slug, env);
+      const versions = [...(index.versions || [])]
+        .sort((a, b) => versionNum(a.id) - versionNum(b.id));
+      const total = versions.length;
+      const scanned = versions.slice(-MAX_VERSIONS);
+      const truncated = total > scanned.length;
+
+      const events = [];
+      let prev = null;
+
+      for (const v of scanned) {
+        const snap = history.read(c.slug, env, v.id);
+        const st = stateAt(ctx, c.slug, env, snap ? snap.vars : [], key);
+        // 解算这一版时刻这个 ref 的真实值（用于识别密码轮换）
+        if (st.ref) {
+          st.resolved = history.secretAt(c.slug, env, v.id, st.ref);
+        }
+        if (!prev) {
+          if (st.present) {
+            events.push(mkEvent(v, 'add', null, st, c.slug, env));
+          }
+        } else {
+          const op = transition(prev, st);
+          if (op) events.push(mkEvent(v, op, prev, st, c.slug, env));
+        }
+        prev = st;
+      }
+
+      // 当前工作副本可能比最后一版新（有人直接改了 .env，或者改了还没入库）
