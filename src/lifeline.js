@@ -298,3 +298,103 @@ export function buildLifeline(ctx, key) {
   const summary = {
     lanes: lanes.length,
     present: present.length,
+    absent: absent.length,
+    components: new Set(lanes.map((l) => l.slug)).size,
+    envs: new Set(lanes.map((l) => l.env)).size,
+    events: allEvents.length,
+    changes: allEvents.filter((e) => e.op === 'set' || e.op === 'rotate').length,
+    rotations: allEvents.filter((e) => e.op === 'rotate').length,
+    firstAt: allEvents.length ? allEvents[allEvents.length - 1].at : null,
+    lastAt: allEvents.length ? allEvents[0].at : null,
+    groups: valueGroups.size,
+    divergent: clashes.length > 0,
+    clashes,
+    allSecret: present.length > 0 && present.every((l) => l.isSecret),
+    anySecret: present.some((l) => l.isSecret),
+    truncated: lanes.some((l) => l.truncated),
+  };
+
+  return { key, lanes, events: allEvents, summary };
+}
+
+/** 造一个事件。值只有明文才带 —— 密钥只带引用名。 */
+function mkEvent(v, op, prev, next, slug, env) {
+  return {
+    at: v.at || null,
+    version: v.id || null,
+    op,
+    live: false,
+    slug,
+    env,
+    from: shapeValue(prev),
+    to: shapeValue(next),
+    fromRef: prev ? prev.ref : null,
+    toRef: next ? next.ref : null,
+    isSecret: Boolean((prev && prev.ref) || (next && next.ref)),
+    rotated: op === 'rotate',
+    summary: v.summary || '',
+    action: v.action || 'update',
+  };
+}
+
+/** 把一个时刻的值变成能安全外发的形状。 */
+function shapeValue(st) {
+  if (!st || !st.present) return null;
+  if (st.ref) return null;          // 密钥：不给值
+  return st.raw;
+}
+
+/**
+ * 这个变量的「现在」在各个实例里长什么样 —— 只看当前，不看历史。
+ *
+ * 生命线页面第一屏要的是这个：一眼看出谁有谁没有、谁的值不一样。
+ */
+export function snapshot(ctx, key) {
+  const { store } = ctx;
+  const resolve = makeResolver(ctx.secrets);
+  const groups = new Map();
+  let seq = 0;
+  const rows = [];
+  for (const c of store.list()) {
+    for (const env of c.envNames()) {
+      const vars = c.readEnv(env);
+      const item = vars.find((v) => v.key === key);
+      if (!item) {
+        rows.push({
+          slug: c.slug, name: c.name, env, type: c.type || '',
+          present: false, isSecret: false, secretRef: null, value: null,
+          group: null, masked: false,
+        });
+        continue;
+      }
+      const ref = secretRefOf(item.value);
+      const gkey = ref ? `s:${resolve(ref) ?? `ref:${ref}`}` : `p:${item.value}`;
+      if (!groups.has(gkey)) groups.set(gkey, (seq += 1));
+      rows.push({
+        slug: c.slug, name: c.name, env, type: c.type || '',
+        present: true,
+        isSecret: Boolean(ref),
+        secretRef: ref,
+        value: ref ? null : item.value,
+        group: groups.get(gkey),
+        masked: Boolean(ref),
+      });
+    }
+  }
+  return { key, rows, groups: groups.size };
+}
+
+/**
+ * 变量矩阵：**变量 × 环境**。
+ *
+ * 生命线是「一个变量看遍所有环境」；矩阵是「所有变量一眼看遍所有环境」。
+ * 后者是前者的全貌 —— 一眼扫出哪些变量只在 prod 有、哪些在哪个环境漏了。
+ *
+ * ## 分母怎么算（这是矩阵最容易搞错的地方）
+ *
+ * 朴素的做法是「这个环境里存在几个组件」—— **那是错的**：
+ *
+ *   `MYSQL_HOST` 在 dev 只有 MySQL 有，Redis 没有。
+ *   但 Redis 压根不该有 MYSQL_HOST —— 它不是「漏了」，它是不归它管。
+ *   按朴素分母算，dev 这一格就是「一部分有」，于是一整张矩阵全是黄格子。
+ *
