@@ -498,3 +498,50 @@ export function buildVarMatrix(ctx) {
           missing.push({ slug: o.slug, name: o.name });
           gaps += 1;
         }
+      }
+      items.sort((a, b) => a.name.localeCompare(b.name, 'zh'));
+      cells[env] = {
+        relevant: items.length + missing.length,
+        present: items.length,
+        missing,
+        items,
+      };
+    }
+    const coveredEnvs = envs.filter((e) => (cells[e].present || 0) > 0);
+    return {
+      key: row.key,
+      secret: row.secret,
+      instances: present,
+      components: owners.size,
+      envs: coveredEnvs.length,
+      envList: coveredEnvs,
+      gaps,
+      denom,
+      cells,
+    };
+  });
+
+  // 有缺口的排最前 —— 那才是要看的东西
+  rows.sort((a, b) => b.gaps - a.gaps || a.envs - b.envs || a.key.localeCompare(b.key));
+
+  const withGaps = rows.filter((r) => r.gaps > 0);
+  // 「只在一个环境出现」—— 不管有没有缺口，都得算：
+  // REDIS_TIMEOUT 只在 dev 有，prod/test 都缺 —— 它既是缺口，也是只在一个环境。
+  const onlyOneEnv = rows.filter((r) => r.envs === 1);
+  const everywhere = rows.filter((r) => r.gaps === 0 && r.envs === envs.length);
+
+  return {
+    envs,
+    components: componentNames,
+    rows,
+    summary: {
+      vars: rows.length,
+      components: comps.length,
+      envs: envs.length,
+      withGaps: withGaps.length,
+      onlyOneEnv: onlyOneEnv.length,
+      everywhere: everywhere.length,
+      secrets: rows.filter((r) => r.secret).length,
+    },
+  };
+}
