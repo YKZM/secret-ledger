@@ -398,3 +398,103 @@ export function snapshot(ctx, key) {
  *   但 Redis 压根不该有 MYSQL_HOST —— 它不是「漏了」，它是不归它管。
  *   按朴素分母算，dev 这一格就是「一部分有」，于是一整张矩阵全是黄格子。
  *
+ * 正确的分母是「**这个变量的归属组件**」：
+ *
+ *   归属组件 = 至少在**某一个**环境里有这个变量的组件。
+ *   某个环境 E 的分母 = 归属组件里**恰好有 E 这个环境**的那些。
+ *
+ *   于是：
+ *     MYSQL_HOST   归属 {MySQL}；MySQL 没有 test 环境
+ *                 → test 这一格的分母是 0 → 「—」，不是「缺」
+ *     REDIS_TIMEOUT 归属 {Redis}；Redis 有 prod 和 test，但那里没有它
+ *                 → prod / test 这两格才是**真缺口**
+ *
+ * 这么一算，黄格子才真的意味着「该补」。
+ *
+ * @returns {{envs:string[], components:object[], rows:object[], summary:object}}
+ */
+export function buildVarMatrix(ctx) {
+  const { store } = ctx;
+  const resolve = makeResolver(ctx.secrets);
+
+  const comps = store.list();
+  const envSet = new Set();
+  const compEnvs = new Map();            // slug -> [env]
+  const varMap = new Map();             // key -> { key, secret, places: Map }
+  const groups = new Map();
+  let seq = 0;
+  const groupOf = (gkey) => {
+    if (!groups.has(gkey)) groups.set(gkey, (seq += 1));
+    return groups.get(gkey);
+  };
+
+  for (const c of comps) {
+    const envs = c.envNames();
+    compEnvs.set(c.slug, envs);
+    for (const env of envs) {
+      envSet.add(env);
+      for (const v of c.readEnv(env)) {
+        const ref = secretRefOf(v.value);
+        let row = varMap.get(v.key);
+        if (!row) {
+          row = { key: v.key, secret: false, places: new Map() };
+          varMap.set(v.key, row);
+        }
+        if (ref) row.secret = true;
+        const gkey = ref ? `s:${resolve(ref) ?? `ref:${ref}`}` : `p:${v.value}`;
+        row.places.set(`${c.slug}::${env}`, {
+          slug: c.slug,
+          name: c.name,
+          env,
+          type: c.type || '',
+          isSecret: Boolean(ref),
+          secretRef: ref,
+          value: ref ? null : v.value,
+          group: groupOf(gkey),
+        });
+      }
+    }
+  }
+
+  const envs = [...envSet].sort();
+  const componentNames = comps.map((c) => ({
+    slug: c.slug, name: c.name, type: c.type || '',
+    envs: compEnvs.get(c.slug) || [],
+  }));
+
+  const rows = [...varMap.values()].map((row) => {
+    // 归属组件：至少在一个环境里有这个变量的组件
+    const owners = new Map();            // slug -> { name, envs:Set(组件有的环境), present:Set(变量出现的环境) }
+    for (const p of row.places.values()) {
+      if (!owners.has(p.slug)) {
+        owners.set(p.slug, {
+          slug: p.slug,
+          name: p.name,
+          // 组件**自己**有哪些环境 —— 不是变量在哪些环境出现。
+          // 搞混了这两个，「dev 缺这个变量」就永远发现不了。
+          envs: new Set(compEnvs.get(p.slug) || []),
+          present: new Set(),
+        });
+      }
+      owners.get(p.slug).present.add(p.env);
+    }
+
+    const cells = {};
+    let present = 0;
+    let denom = 0;
+    let gaps = 0;
+    for (const env of envs) {
+      const items = [];
+      const missing = [];
+      for (const o of owners.values()) {
+        // 归属组件里，**恰好有**这个环境的才算分母
+        if (!o.envs.has(env)) continue;
+        denom += 1;
+        if (o.present.has(env)) {
+          const place = row.places.get(`${o.slug}::${env}`);
+          items.push(place);
+          present += 1;
+        } else {
+          missing.push({ slug: o.slug, name: o.name });
+          gaps += 1;
+        }
