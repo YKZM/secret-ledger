@@ -98,3 +98,103 @@ const DEMO_COMPONENTS = [
   },
   {
     slug: 'app-gateway',
+    name: 'app-gateway',
+    type: 'app',
+    tags: ['应用', '网关'],
+    aliases: ['gateway', 'gw'],
+    envs: {
+      dev: {
+        GATEWAY_PORT: '8080',
+        GATEWAY_TOKEN: '@secret:GATEWAY_TOKEN',
+        GATEWAY_REDIS_URL: 'redis://127.0.0.1:6379/0',
+        GATEWAY_MYSQL_URL: 'mysql://root@127.0.0.1:3306',
+      },
+      prod: {
+        GATEWAY_PORT: '8080',
+        GATEWAY_TOKEN: '@secret:GATEWAY_TOKEN',
+        GATEWAY_REDIS_URL: 'redis://10.0.3.11:6379/0',
+        GATEWAY_MYSQL_URL: 'mysql://root@10.0.4.21:3306/orders',
+      },
+    },
+  },
+  {
+    slug: 'worker',
+    name: 'worker',
+    type: 'app',
+    tags: ['应用', '异步'],
+    aliases: ['async', 'queue'],
+    envs: {
+      dev: {
+        WORKER_CONCURRENCY: '2',
+        WORKER_QUEUE_URL: 'redis://127.0.0.1:6379/1',
+      },
+      prod: {
+        WORKER_CONCURRENCY: '16',
+        // 故意把密码写进连接串 —— 拓扑会把它标成「密钥明文嵌在变量里」
+        WORKER_QUEUE_URL: 'redis://:demo-redis-pw-8f2a@10.0.3.11:6379/1',
+      },
+    },
+  },
+];
+
+/** 示例环境的定义（顺序 = 界面上的列序）。 */
+const DEMO_ENVS = [
+  { name: 'prod', color: 'red' },
+  { name: 'dev', color: 'green' },
+  { name: 'test', color: 'yellow' },
+];
+
+/**
+ * 在指定目录里铺一份示例清单。
+ *
+ * 目录结构跟真实的一模一样 —— 同样的 `mw.yaml`、同样的
+ * `components/<slug>/component.yaml`、同样的 `envs/<env>.env`。
+ * 所以示例环境里能试的一切（导入、补丁、回滚、时间机器）都是真的。
+ *
+ * @param {string} root 示例存储的根目录
+ * @returns {{root:string, components:string[], secrets:string[]}}
+ */
+export function seedDemo(root) {
+  const base = path.resolve(root);
+  const storeDir = path.join(base, 'components');
+  const secretFile = path.join(base, 'secrets.txt');
+
+  fs.mkdirSync(storeDir, { recursive: true });
+
+  // 重铺一次 = 彻底重来 —— 之前的历史、审计、打卡点全部清掉。
+  // 不然「示例」里会带着上次试用留下的痕迹，看着像假数据不干净。
+  for (const d of ['history', 'secrets-history', 'locks']) {
+    fs.rmSync(path.join(base, '.mw', d), { recursive: true, force: true });
+  }
+  fs.rmSync(path.join(base, '.mw', 'seen.json'), { force: true });
+  fs.rmSync(path.join(base, '.mw', 'audit.jsonl'), { force: true });
+
+  // mw.yaml
+  const yaml = stringifyYaml({
+    schema_version: 1,
+    store_dir: 'components',
+    baseline_env: 'prod',
+    envs: DEMO_ENVS,
+    secret: { file: 'secrets.txt', format: 'kv' },
+  });
+  fs.writeFileSync(path.join(base, 'mw.yaml'), yaml, { mode: 0o600 });
+
+  // 密钥文件（示例用的假密钥）
+  const kv = Object.entries(DEMO_SECRETS)
+    .map(([k, v]) => `${k} = ${v}`)
+    .join('\n');
+  fs.writeFileSync(secretFile, kv, { mode: 0o600 });
+
+  // 组件
+  for (const c of DEMO_COMPONENTS) {
+    const dir = path.join(storeDir, c.slug);
+    fs.mkdirSync(path.join(dir, 'envs'), { recursive: true });
+    const meta = {
+      name: c.name,
+      type: c.type,
+      tags: c.tags || [],
+      aliases: c.aliases || [],
+      owner: 'local',
+      instances: {},
+    };
+    for (const [env, vars] of Object.entries(c.envs)) {
