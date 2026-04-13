@@ -198,3 +198,46 @@ export function seedDemo(root) {
       instances: {},
     };
     for (const [env, vars] of Object.entries(c.envs)) {
+      const list = Object.entries(vars).map(([key, value]) => ({ key, value }));
+      fs.writeFileSync(path.join(dir, 'envs', `${env}.env`),
+        renderEnv(list, `${c.name} / ${env}`), { mode: 0o600 });
+      meta.instances[env] = { version: 'v1', notes: '示例实例' };
+    }
+    fs.writeFileSync(path.join(dir, 'component.yaml'), stringifyYaml(meta), { mode: 0o600 });
+  }
+
+  return {
+    root: base,
+    components: DEMO_COMPONENTS.map((c) => c.slug),
+    secrets: Object.keys(DEMO_SECRETS),
+  };
+}
+
+/**
+ * 把示例数据清掉。
+ *
+ * 只删自己铺的那些东西 —— 别的文件一律不动。
+ */
+export function clearDemo(root) {
+  const base = path.resolve(root);
+  const storeDir = path.join(base, 'components');
+  const removed = [];
+  for (const c of DEMO_COMPONENTS) {
+    const dir = path.join(storeDir, c.slug);
+    if (fs.existsSync(dir)) {
+      fs.rmSync(dir, { recursive: true, force: true });
+      removed.push(c.slug);
+    }
+  }
+  const secretFile = path.join(base, 'secrets.txt');
+  if (fs.existsSync(secretFile)) fs.rmSync(secretFile, { force: true });
+  // 历史、审计、打卡点也一并清掉 —— 留着它们没意义
+  for (const d of ['history', 'secrets-history', 'locks']) {
+    fs.rmSync(path.join(base, '.mw', d), { recursive: true, force: true });
+  }
+  fs.rmSync(path.join(base, '.mw', 'seen.json'), { force: true });
+  fs.rmSync(path.join(base, '.mw', 'audit.jsonl'), { force: true });
+  return removed;
+}
+
+export { DEMO_COMPONENTS, DEMO_SECRETS };
