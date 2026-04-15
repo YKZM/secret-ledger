@@ -198,3 +198,103 @@ function classifyRoles(vars) {
     for (const r of MATRIX_ROLES) {
       const hit = r.words.some((w) =>
         key === w || key.endsWith('_' + w) || key.endsWith('_' + w + 'S'));
+      if (hit) { out[r.role].push(v.key); break; }
+    }
+  }
+  return out;
+}
+
+/**
+ * 覆盖矩阵：组件 × 环境，一眼看出哪些格子是空的。
+ *
+ * 这是「存得下（广度）」那一半的兑现点。
+ * 表格是按行看的 —— 你得自己一行行扫，才能发现「test 环境压根没记密码」。
+ * 矩阵是按格子看的 —— 缺口自己会跳出来。
+ */
+function buildMatrix(ctx) {
+  const { config, store } = ctx;
+  const baselineEnv = config.baselineEnv;
+  const envs = [];
+  const components = [];
+
+  for (const c of store.list()) {
+    const row = {
+      slug: c.slug,
+      name: c.name,
+      type: c.type || '',
+      tags: c.tags || [],
+      cells: {},
+    };
+    for (const env of c.envNames()) {
+      if (!envs.includes(env)) envs.push(env);
+      const vars = c.readEnv(env);
+      const roles = classifyRoles(vars);
+      const inst = c.instance(env);
+      const baselineVars = env === baselineEnv ? vars
+        : (c.envNames().includes(baselineEnv) ? c.readEnv(baselineEnv) : null);
+      const st = instanceStatus(vars, baselineVars, Boolean(baselineVars));
+
+      // 缺了什么 —— 只看「该有的角色」
+      const present = [];
+      const missing = [];
+      for (const r of MATRIX_ROLES) {
+        if (roles[r.role].length) present.push(r.role);
+        else missing.push(r.role);
+      }
+      // 端口常有默认值，缺端口不算「没记全」—— 真正的缺口是地址/账号/密码
+      const gaps = missing.filter((r) => r !== 'port');
+      // 一个地址都没有的，多半是这个环境压根没配
+      const nothing = vars.length === 0;
+
+      row.cells[env] = {
+        env,
+        varCount: vars.length,
+        secretCount: vars.filter((v) => secretRefOf(v.value)).length,
+        roles,
+        present,
+        missing,
+        gaps,
+        entries: (inst.entries || []).length,
+        version: inst.version || '',
+        status: nothing ? 'empty' : st.state,
+        driftCount: st.driftCount,
+        missing: st.missing,
+        extra: st.extra,
+        changed: st.changed,
+        outdated: false,
+        // 覆盖度 0..1 —— 界面上拿来上色
+        coverage: present.length / MATRIX_ROLES.length,
+      };
+    }
+    components.push(row);
+  }
+
+  // 环境顺序：配置里的顺序在前，其余按字母序
+  const configured = config.envs.map((e) => e.name);
+  envs.sort((a, b) => {
+    const ia = configured.indexOf(a); const ib = configured.indexOf(b);
+    if (ia >= 0 && ib >= 0) return ia - ib;
+    if (ia >= 0) return -1;
+    if (ib >= 0) return 1;
+    return a.localeCompare(b);
+  });
+
+  // 缺口清单 —— 矩阵的价值全在这
+  const gaps = [];
+  for (const c of components) {
+    for (const env of envs) {
+      const cell = c.cells[env];
+      if (!cell || cell.varCount === 0) continue;
+      // 只有「该有地址却没有账号/密码」才算缺口 ——
+      // 一个纯配置项组件没有密码是正常的，不是缺口
+      if (!cell.roles.host.length) continue;
+      for (const role of cell.gaps) {
+        gaps.push({
+          slug: c.slug, name: c.name, env, role,
+          label: { user: '用户名', password: '密码', host: '地址', port: '端口' }[role],
+        });
+      }
+    }
+  }
+
+  const summary = { cells: 0, full: 0, partial: 0, empty: 0 };
