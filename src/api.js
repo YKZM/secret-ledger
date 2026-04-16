@@ -398,3 +398,103 @@ function searchAll(ctx, q) {
  * 语义搜索：按「意图」找，而不是按字符串找。
  *
  * 「所有 prod 的密码」「所有 MySQL 账号」「哪些密码复用了」
+ * —— 这些话一个都不是变量名的子串，普通搜索搜不出来。
+ */
+function semanticSearch(ctx, q) {
+  const { comps } = buildRows(ctx);
+  const { secrets } = ctx;
+
+  // 把「光秃秃的词」认出来：环境名、类型名、标签名。
+  // 有了这个，「所有 prod 的密码」里的 prod 才知道是环境。
+  const envSet = new Set();
+  const typeSet = new Set();
+  const tagSet = new Set();
+  for (const c of comps) {
+    for (const e of c.envNames()) envSet.add(e);
+    if (c.type) typeSet.add(c.type);
+    for (const t of c.tags || []) tagSet.add(t);
+  }
+  const query = parseQuery(q, {
+    envs: [...envSet], types: [...typeSet], tags: [...tagSet],
+  });
+
+  // 先算出「密码被复用的」和「引用了不存在的密钥」这两组标记
+  const reusedKeys = new Set();
+  const danglingKeys = new Set();
+  for (const g of collectReuse(ctx)) {
+    for (const p of g.places) reusedKeys.add(p.key);
+  }
+
+  const items = [];
+  for (const c of comps) {
+    for (const env of c.envNames()) {
+      for (const v of c.readEnv(env)) {
+        const ref = secretRefOf(v.value);
+        if (ref && secrets.get(ref) === undefined) danglingKeys.add(v.key);
+        items.push({
+          key: v.key,
+          component: c.name,
+          slug: c.slug,
+          env,
+          type: c.type || '',
+          tags: c.tags || [],
+          value: ref ? null : v.value,
+          secretRef: ref,
+          isSecret: Boolean(ref),
+          masked: ref ? maskOf() : null,
+          role: roleOfKey(v.key),
+        });
+      }
+    }
+  }
+
+  const hits = applyQuery({ query, items, flags: { reusedKeys, danglingKeys } });
+
+  // 角色命中排前面，其次是自由词命中位置靠前的
+  const terms = query.terms;
+  hits.sort((a, b) => {
+    const ar = a.role && query.roles.includes(a.role) ? 0 : 1;
+    const br = b.role && query.roles.includes(b.role) ? 0 : 1;
+    if (ar !== br) return ar - br;
+    if (terms.length) {
+      const ai = Math.min(...terms.map((t) => a.key.toLowerCase().indexOf(t)));
+      const bi = Math.min(...terms.map((t) => b.key.toLowerCase().indexOf(t)));
+      const a2 = ai < 0 ? 999 : ai;
+      const b2 = bi < 0 ? 999 : bi;
+      if (a2 !== b2) return a2 - b2;
+    }
+    return a.key.localeCompare(b.key);
+  });
+
+  // 顺带把命中的组件也列出来
+  const compNames = new Set(hits.map((h) => h.slug));
+  const components = comps
+    .filter((c) => compNames.has(c.slug))
+    .map((c) => ({ ...shapeComponent(c), envs: c.envNames() }));
+
+  return {
+    vars: hits.slice(0, 80),
+    components: components.slice(0, 20),
+    intent: describeQuery(query),
+    query: {
+      roles: query.roles,
+      flags: query.flags,
+      fields: query.fields,
+      terms: query.terms,
+    },
+    reusedCount: reusedKeys.size,
+    danglingCount: danglingKeys.size,
+  };
+}
+
+// ---------------------------------------------------------------- 导出
+
+function buildExport(ctx, items, format, includeSecrets) {
+  const { store, secrets } = ctx;
+  const resolved = [];
+  for (const it of items) {
+    const c = store.get(it.slug);
+    if (!c) continue;
+    const vars = c.readEnv(it.env).map((v) => {
+      const ref = secretRefOf(v.value);
+      if (!ref) return { key: v.key, value: v.value, ref: null };
