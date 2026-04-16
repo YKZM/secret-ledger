@@ -298,3 +298,103 @@ function buildMatrix(ctx) {
   }
 
   const summary = { cells: 0, full: 0, partial: 0, empty: 0 };
+  for (const c of components) {
+    for (const env of envs) {
+      const cell = c.cells[env];
+      if (!cell) continue;
+      summary.cells++;
+      if (!cell.varCount) summary.empty++;
+      else if (cell.gaps.length === 0) summary.full++;
+      else summary.partial++;
+    }
+  }
+
+  return { envs, components, gaps, summary };
+}
+
+// ---------------------------------------------------------------- 搜索
+
+/**
+ * 找出「同一个密钥值被用在多个地方」的情况。
+ *
+ * 按明文值分组（值只在内存里用，不落盘也不返回），
+ * 指纹由 audit 算 —— 界面上看到的是指纹，不是值。
+ */
+function collectReuse(ctx) {
+  const { store, secrets, audit } = ctx;
+  const byValue = new Map();
+  for (const c of store.list()) {
+    for (const env of c.envNames()) {
+      for (const v of c.readEnv(env)) {
+        const ref = secretRefOf(v.value);
+        if (!ref) continue;
+        const real = secrets.get(ref);
+        if (real === undefined || real === '') continue;
+        if (!byValue.has(real)) byValue.set(real, { refs: new Set(), places: [] });
+        const g = byValue.get(real);
+        g.refs.add(ref);
+        g.places.push({ slug: c.slug, name: c.name, env, key: v.key, ref });
+      }
+    }
+  }
+  const groups = [];
+  for (const [value, g] of byValue) {
+    if (g.places.length < 2 && g.refs.size < 2) continue;
+    groups.push({
+      fingerprint: audit.fingerprint(value),
+      refs: [...g.refs].sort(),
+      count: g.places.length,
+      places: g.places,
+    });
+  }
+  groups.sort((a, b) => b.count - a.count || a.fingerprint.localeCompare(b.fingerprint));
+  return groups;
+}
+
+function searchAll(ctx, q) {
+  const query = String(q || '').trim().toLowerCase();
+  const { comps } = buildRows(ctx);
+  const out = { vars: [], components: [] };
+  if (!query) return out;
+
+  for (const c of comps) {
+    const hay = [c.name, c.slug, c.type, ...(c.tags || []), ...(c.aliases || [])]
+      .filter(Boolean).join(' ').toLowerCase();
+    if (hay.includes(query)) {
+      out.components.push({
+        ...shapeComponent(c),
+        envs: c.envNames(),
+      });
+    }
+    for (const env of c.envNames()) {
+      for (const v of c.readEnv(env)) {
+        if (!v.key.toLowerCase().includes(query)) continue;
+        const ref = secretRefOf(v.value);
+        out.vars.push({
+          key: v.key,
+          component: c.name,
+          slug: c.slug,
+          env,
+          value: ref ? null : v.value,
+          secretRef: ref,
+          isSecret: Boolean(ref),
+          masked: ref ? maskOf() : null,
+        });
+      }
+    }
+  }
+  // 变量命中优先
+  out.vars.sort((a, b) => {
+    const ai = a.key.toLowerCase().indexOf(query);
+    const bi = b.key.toLowerCase().indexOf(query);
+    return ai - bi;
+  });
+  out.vars = out.vars.slice(0, 50);
+  out.components = out.components.slice(0, 20);
+  return out;
+}
+
+/**
+ * 语义搜索：按「意图」找，而不是按字符串找。
+ *
+ * 「所有 prod 的密码」「所有 MySQL 账号」「哪些密码复用了」
