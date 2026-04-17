@@ -598,3 +598,103 @@ function prefixOfEntry(e) {
   if (e.varPrefix) return e.varPrefix;
   const h = e.host || e.user || e.password || e.port;
   if (!h) return '';
+  return String(h).replace(/_(HOST|PORT|USER|USERNAME|PASSWORD)$/i, '');
+}
+
+/** 猜「哪个变量扮演什么角色」用的关键词。 */
+const ROLE_HINT = {
+  HOST: ['HOST', 'ADDR', 'ADDRESS', 'ENDPOINT', 'SERVER', 'BROKER', 'URL', 'URI'],
+  PORT: ['PORT'],
+  USER: ['USER', 'USERNAME', 'ACCOUNT', 'LOGIN'],
+  PASSWORD: ['PASSWORD', 'PASSWD', 'PWD'],
+};
+
+/** 条目的四个角色。 */
+const ENTRY_ROLES = [['host', 'HOST'], ['port', 'PORT'], ['user', 'USER'], ['password', 'PASSWORD']];
+
+/** 前缀冲突时加编号：MYSQL → MYSQL_2 → MYSQL_3 */
+function bumpPrefix(p) {
+  const m = /^(.*)_(\d+)$/.exec(p);
+  if (m) return `${m[1]}_${Number(m[2]) + 1}`;
+  return `${p}_2`;
+}
+
+class HttpError extends Error {
+  constructor(status, message, details) {
+    super(message);
+    this.status = status;
+    this.details = details || null;
+  }
+}
+
+// ---------------------------------------------------------------- 路由
+
+const routes = [];
+function route(method, pattern, handler) {
+  const keys = [];
+  const rx = new RegExp('^' + pattern.replace(/:([A-Za-z_]+)/g, (_, k) => {
+    keys.push(k);
+    return '([^/]+)';
+  }) + '$');
+  routes.push({ method, rx, keys, handler });
+}
+
+export function createApi(ctx) {
+  const { config, store, secrets, audit, history } = ctx;
+
+  // ---------------------------------------------------------- 基础
+
+  route('GET', '/api/health', async () => ({
+    data: { ok: true, version: ctx.version },
+  }));
+
+  route('GET', '/api/config', async () => ({
+    data: {
+      envs: config.envs,
+      baselineEnv: config.baselineEnv,
+      storeDir: config.storeDir,
+      secretInfo: secrets.info(),
+      secretConfigured: secrets.backends.length > 0,
+    },
+  }));
+
+  // ---------------------------------------------------------- 组件
+
+  route('GET', '/api/components', async () => {
+    const { rows, comps } = buildRows(ctx);
+    return {
+      data: {
+        rows,
+        summary: summarize(rows),
+        components: comps.map((c) => shapeComponent(c)),
+      },
+    };
+  });
+
+  route('POST', '/api/components', async ({ body }) => {
+    if (!body.name) throw new HttpError(400, '缺少 name');
+    const c = store.ensure(body.name, body);
+    audit.record({ action: 'create', component: c.name });
+    return { data: shapeComponent(c) };
+  });
+
+  route('GET', '/api/components/:slug', async ({ params }) => {
+    const c = store.get(params.slug);
+    if (!c) throw new HttpError(404, '组件不存在');
+    const { comps } = buildRows(ctx);
+    const baselineEnv = config.baselineEnv;
+    const baselineVars = c.envNames().includes(baselineEnv)
+      ? c.readEnv(baselineEnv) : null;
+    const envs = c.envNames().map((env) => {
+      const vars = c.readEnv(env);
+      const inst = c.instance(env);
+      const st = instanceStatus(vars, baselineVars, Boolean(baselineVars));
+      return {
+        env,
+        version: inst.version,
+        image: inst.image,
+        ports: inst.ports,
+        notes: inst.notes,
+        updatedAt: inst.updatedAt,
+        varCount: vars.length,
+        secretCount: vars.filter((v) => secretRefOf(v.value)).length,
