@@ -498,3 +498,103 @@ function buildExport(ctx, items, format, includeSecrets) {
     const vars = c.readEnv(it.env).map((v) => {
       const ref = secretRefOf(v.value);
       if (!ref) return { key: v.key, value: v.value, ref: null };
+      if (includeSecrets) {
+        const real = secrets.get(ref);
+        return { key: v.key, value: real !== undefined ? real : `@secret:${ref}`, ref };
+      }
+      return { key: v.key, value: `@secret:${ref}`, ref };
+    });
+    resolved.push({ component: c, env: it.env, vars });
+  }
+
+  switch (format) {
+    case 'env': {
+      const parts = [];
+      for (const r of resolved) {
+        parts.push(`# ===== ${r.component.name} / ${r.env} =====`);
+        parts.push(dumpEnv(r.vars).trimEnd());
+      }
+      return {
+        filename: 'envs.txt',
+        content: parts.join('\n') + '\n',
+      };
+    }
+    case 'compose': {
+      const lines = ['services:'];
+      for (const r of resolved) {
+        lines.push(`  ${slugifyName(r.component.name)}-${r.env}:`);
+        const inst = r.component.instance(r.env);
+        if (inst.image) lines.push(`    image: ${inst.image}`);
+        if (inst.ports && inst.ports.length) {
+          lines.push('    ports:');
+          for (const p of inst.ports) lines.push(`      - "${p}"`);
+        }
+        if (r.vars.length) {
+          lines.push('    environment:');
+          for (const v of r.vars) {
+            lines.push(`      ${v.key}: "${String(v.value).replace(/"/g, '\\"')}"`);
+          }
+        }
+      }
+      return { filename: 'docker-compose.yml', content: lines.join('\n') + '\n' };
+    }
+    case 'json': {
+      const out = {};
+      for (const r of resolved) {
+        const key = `${r.component.name}::${r.env}`;
+        out[key] = {
+          component: shapeComponent(r.component),
+          env: r.env,
+          vars: Object.fromEntries(r.vars.map((v) => [v.key, v.value])),
+        };
+      }
+      return {
+        filename: 'manifest.json',
+        content: JSON.stringify(out, null, 2) + '\n',
+      };
+    }
+    case 'markdown': {
+      const lines = ['# 中间件配置清单', ''];
+      for (const r of resolved) {
+        lines.push(`## ${r.component.name} / ${r.env}`, '');
+        lines.push('| 变量 | 值 |');
+        lines.push('| --- | --- |');
+        for (const v of r.vars) {
+          // 交接格式**永远不写明文**，哪怕开了 includeSecrets —— 密钥只标位置
+          const shown = v.ref ? `见密钥文件 \`${v.ref}\`` : v.value;
+          lines.push(`| \`${v.key}\` | ${shown} |`);
+        }
+        lines.push('');
+      }
+      return { filename: 'manifest.md', content: lines.join('\n') };
+    }
+    default:
+      throw new HttpError(400, `未知格式: ${format}`);
+  }
+}
+
+function slugifyName(s) {
+  return String(s).trim().replace(/\s+/g, '-').replace(/[^\w一-龥.-]/g, '');
+}
+
+/**
+ * 连接条目的变量名前缀。
+ * 「redis / 默认」→ REDIS；「mysql / root」→ MYSQL_ROOT；中文标签退化成编号。
+ */
+function makeVarPrefix(slug, label, taken) {
+  const base = slugifyName(slug).replace(/[^A-Za-z0-9]/g, '').toUpperCase() || 'CONN';
+  const suffix = String(label || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+  let p = suffix ? `${base}_${suffix}` : base;
+  if (taken.has(p)) {
+    let n = 2;
+    while (taken.has(`${p}_${n}`)) n += 1;
+    p = `${p}_${n}`;
+  }
+  return p;
+}
+
+/** 从条目已绑定的变量名反推前缀。 */
+function prefixOfEntry(e) {
+  if (e.varPrefix) return e.varPrefix;
+  const h = e.host || e.user || e.password || e.port;
+  if (!h) return '';
