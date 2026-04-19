@@ -798,3 +798,103 @@ export function createApi(ctx) {
       action: existed ? 'set' : 'add',
       component: c.name,
       env: params.env,
+      key,
+      old: audit.fingerprint(existed ? vars[idx].value : undefined),
+      new: audit.fingerprint(value),
+    });
+    return { data: { ok: true, value, version: rec.id } };
+  });
+
+  route('DELETE', '/api/components/:slug/envs/:env/vars/:key', async ({ params }) => {
+    const c = store.get(params.slug);
+    if (!c) throw new HttpError(404, '组件不存在');
+    const prev = c.readEnv(params.env).find((v) => v.key === params.key);
+    const vars = c.readEnv(params.env).filter((v) => v.key !== params.key);
+    const { rec } = commitEnv(ctx, {
+      slug: params.slug,
+      env: params.env,
+      vars,
+      action: 'unset',
+      summary: `删 ${params.key}`,
+    });
+    audit.record({
+      action: 'unset',
+      component: c.name,
+      env: params.env,
+      key: params.key,
+      old: audit.fingerprint(prev ? prev.value : undefined),
+    });
+    return { data: { ok: true, version: rec.id } };
+  });
+
+  route('PATCH', '/api/components/:slug/envs/:env/instance', async ({ params, body }) => {
+    const c = store.setInstance(params.slug, params.env, body);
+    if (!c) throw new HttpError(404, '组件不存在');
+    audit.record({
+      action: 'version',
+      component: c.name,
+      env: params.env,
+      detail: body.version || '',
+    });
+    return { data: { ok: true } };
+  });
+
+  // ---------------------------------------------------------- 变更历史
+
+  route('GET', '/api/components/:slug/envs/:env/versions', async ({ params }) => {
+    const c = store.get(params.slug);
+    if (!c) throw new HttpError(404, '组件不存在');
+    const live = fs.existsSync(c.envPath(params.env))
+      ? fs.readFileSync(c.envPath(params.env), 'utf8')
+      : '';
+    const index = history.readIndex(params.slug, params.env);
+    return {
+      data: {
+        versions: history.list(params.slug, params.env),
+        current: {
+          varCount: c.readEnv(params.env).length,
+          externallyModified: history.externalDrift(params.slug, params.env, live),
+        },
+        // 索引健康度：索引坏了但快照还在，就得让人看见
+        indexHealth: {
+          corrupt: Boolean(index.corrupt),
+          error: index.error || null,
+          recovered: (index.versions || []).filter((v) => v.recovered).length,
+          onDisk: history.diskVersions(params.slug, params.env).length,
+        },
+      },
+    };
+  });
+
+  // 注意：diff 必须排在 :id 前面，否则 "diff" 会被当成版本号
+  route('GET', '/api/components/:slug/envs/:env/versions/diff', async ({ params, query }) => {
+    const { from, to } = query;
+    if (!from || !to) throw new HttpError(400, '缺少 from / to');
+    const out = history.diff(params.slug, params.env, from, to);
+    if (!out) throw new HttpError(404, '版本不存在');
+    return { data: { from, to, rows: out.rows, diffCount: out.diffCount } };
+  });
+
+  route('GET', '/api/components/:slug/envs/:env/versions/:id', async ({ params }) => {
+    const v = history.read(params.slug, params.env, params.id);
+    if (!v) throw new HttpError(404, '版本不存在');
+    return {
+      data: {
+        id: v.id,
+        at: v.meta ? v.meta.at : null,
+        action: v.meta ? v.meta.action : null,
+        summary: v.meta ? v.meta.summary : '',
+        vars: shapeVars(v.vars),
+      },
+    };
+  });
+
+  /**
+   * 某一版**自己**改了什么 —— 跟它上一版比。
+   *
+   * 历史列表里点一条就能就地展开，不用跳到别处。
+   * 第一版没有上一版，那它就是「全都是新增」。
+   *
+   * 密钥在服务端解算：回传的是「值变了 / 没变」和 ref 名字，**不回传明文**。
+   */
+  route('GET', '/api/components/:slug/envs/:env/versions/:id/diff', async ({ params }) => {
