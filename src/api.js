@@ -698,3 +698,103 @@ export function createApi(ctx) {
         updatedAt: inst.updatedAt,
         varCount: vars.length,
         secretCount: vars.filter((v) => secretRefOf(v.value)).length,
+        status: st.state,
+        driftCount: st.driftCount,
+        missing: st.missing,
+        extra: st.extra,
+        changed: st.changed,
+      };
+    });
+    return { data: { ...shapeComponent(c), envs } };
+  });
+
+  route('PATCH', '/api/components/:slug', async ({ params, body }) => {
+    const c = store.updateMeta(params.slug, body);
+    if (!c) throw new HttpError(404, '组件不存在');
+    audit.record({ action: 'update', component: c.name });
+    return { data: shapeComponent(c) };
+  });
+
+  route('DELETE', '/api/components/:slug', async ({ params }) => {
+    const c = store.get(params.slug);
+    if (!c) throw new HttpError(404, '组件不存在');
+    store.remove(c.slug);
+    audit.record({ action: 'delete', component: c.name });
+    return { data: { ok: true } };
+  });
+
+  // ---------------------------------------------------------- 环境变量
+
+  route('GET', '/api/components/:slug/envs/:env', async ({ params }) => {
+    const c = store.get(params.slug);
+    if (!c) throw new HttpError(404, '组件不存在');
+    const vars = c.readEnv(params.env);
+    if (!vars.length && !c.envNames().includes(params.env)) {
+      throw new HttpError(404, '环境不存在');
+    }
+    return {
+      data: {
+        component: c.name,
+        slug: c.slug,
+        env: params.env,
+        vars: shapeVars(vars),
+        instance: c.instance(params.env),
+      },
+    };
+  });
+
+  route('PUT', '/api/components/:slug/envs/:env', async ({ params, body }) => {
+    const c = store.get(params.slug);
+    if (!c) throw new HttpError(404, '组件不存在');
+    const vars = (body.vars || []).map((v) => ({
+      key: v.key,
+      value: v.value,
+      raw: `${v.key}=${v.value}`,
+      secretRef: secretRefOf(v.value),
+    }));
+    const { rec } = commitEnv(ctx, {
+      slug: params.slug,
+      env: params.env,
+      vars,
+      action: 'replace',
+      summary: `整表替换 ${vars.length} 个变量`,
+    });
+    store.setInstance(params.slug, params.env, {});
+    audit.record({
+      action: 'replace',
+      component: c.name,
+      env: params.env,
+      detail: `${vars.length} 个变量`,
+    });
+    return { data: { ok: true, count: vars.length, version: rec.id } };
+  });
+
+  route('PATCH', '/api/components/:slug/envs/:env', async ({ params, body }) => {
+    const c = store.get(params.slug);
+    if (!c) throw new HttpError(404, '组件不存在');
+    const key = body.key;
+    if (!key) throw new HttpError(400, '缺少 key');
+    let value = body.value;
+    const secretWrites = [];
+    if (body.secret) {
+      const ref = body.secretRef || key;
+      secretWrites.push({ ref, value });
+      value = `@secret:${ref}`;
+    }
+    const vars = c.readEnv(params.env).slice();
+    const idx = vars.findIndex((v) => v.key === key);
+    const existed = idx >= 0;
+    const item = { key, value, raw: `${key}=${value}`, secretRef: secretRefOf(value) };
+    if (existed) vars[idx] = item; else vars.push(item);
+    const { rec } = commitEnv(ctx, {
+      slug: params.slug,
+      env: params.env,
+      vars,
+      action: existed ? 'set' : 'add',
+      summary: existed ? `改 ${key}` : `加 ${key}`,
+      secretWrites,
+    });
+    audit.record({
+      action: existed ? 'set' : 'add',
+      component: c.name,
+      env: params.env,
