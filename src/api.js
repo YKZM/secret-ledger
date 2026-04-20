@@ -898,3 +898,103 @@ export function createApi(ctx) {
    * 密钥在服务端解算：回传的是「值变了 / 没变」和 ref 名字，**不回传明文**。
    */
   route('GET', '/api/components/:slug/envs/:env/versions/:id/diff', async ({ params }) => {
+    const versions = history.list(params.slug, params.env);
+    const i = versions.findIndex((v) => v.id === params.id);
+    if (i < 0) throw new HttpError(404, '版本不存在');
+    const prev = versions[i + 1] || null;      // list 是倒序的：新的在前
+    const cur = history.read(params.slug, params.env, params.id);
+    if (!cur) throw new HttpError(404, '版本不存在');
+
+    let rows;
+    if (prev) {
+      const d = history.diff(params.slug, params.env, prev.id, params.id);
+      rows = d ? d.rows : [];
+    } else {
+      // 第一版：所有键都是新增
+      rows = cur.vars.map((v) => {
+        const ref = secretRefOf(v.value);
+        return {
+          key: v.key,
+          a: null,
+          b: ref ? null : v.value,
+          aRef: null,
+          bRef: ref,
+          inA: false,
+          inB: true,
+          isSecret: Boolean(ref),
+          diff: true,
+        };
+      });
+    }
+    const added = rows.filter((r) => !r.inA && r.inB).length;
+    const removed = rows.filter((r) => r.inA && !r.inB).length;
+    const changed = rows.filter((r) => r.inA && r.inB && r.diff).length;
+    return {
+      data: {
+        id: params.id,
+        prevId: prev ? prev.id : null,
+        rows: rows.filter((r) => r.diff),
+        added,
+        removed,
+        changed,
+      },
+    };
+  });
+
+  /**
+   * 回滚沙盘：先看影响面，再落盘。
+   *
+   * 为什么必须这样：密钥文件是**全局一份**。
+   * `@secret:REDIS_PASSWORD` 被 prod/dev/test 共同引用 ——
+   * 你在 prod 点一下回滚，旧密码就写回密钥文件，
+   * dev 和 test 正在用的密码**一起被改了**，而且没有任何提示。
+   *
+   * 所以默认**只回滚配置、不回滚密码**；要连密码一起回滚，
+   * 得明确说「要」，并且看得见会波及哪些环境。
+   */
+  route('POST', '/api/components/:slug/envs/:env/rollback/preview', async ({ params, body }) => {
+    const c = store.get(params.slug);
+    if (!c) throw new HttpError(404, '组件不存在');
+    const v = history.read(params.slug, params.env, body.id);
+    if (!v) throw new HttpError(404, '版本不存在');
+
+    const cur = c.readEnv(params.env);
+    const curByKey = new Map(cur.map((x) => [x.key, x]));
+
+    // 一个 ref 被哪些 (组件, 环境) 引用 —— 回滚它就会连带改掉这些地方
+    const refUse = new Map();
+    for (const comp of store.list()) {
+      for (const env of comp.envNames()) {
+        for (const x of comp.readEnv(env)) {
+          const ref = secretRefOf(x.value);
+          if (!ref) continue;
+          if (!refUse.has(ref)) refUse.set(ref, []);
+          refUse.get(ref).push({ slug: comp.slug, name: comp.name, env, key: x.key });
+        }
+      }
+    }
+    const usesOf = (ref) => (refUse.get(ref) || []).map((s) => ({
+      slug: s.slug, name: s.name, env: s.env, key: s.key,
+    }));
+
+    const changes = [];
+    for (const item of v.vars) {
+      const now = curByKey.get(item.key) || null;
+      const ref = secretRefOf(item.value);
+      const nowRef = now ? secretRefOf(now.value) : null;
+      const envDiff = !(now && now.value === item.value && nowRef === ref);
+
+      // 密钥的值住在**全局文件**里 —— .env 那行一个字没变，值也可能已经轮换过了。
+      // 这正是回滚最危险的地方：回滚它 = 悄悄改掉所有在用这个密钥的环境。
+      let valueDiff = false;
+      if (ref) {
+        const histVal = history.secretAt(params.slug, params.env, body.id, ref);
+        const curVal = secrets.get(ref);
+        valueDiff = histVal !== undefined && histVal !== null
+          && curVal !== undefined && curVal !== histVal;
+      }
+
+      if (!envDiff && !valueDiff) continue;
+      changes.push({
+        key: item.key,
+        from: now ? (nowRef ? null : now.value) : null,
