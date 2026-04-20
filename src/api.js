@@ -998,3 +998,103 @@ export function createApi(ctx) {
       changes.push({
         key: item.key,
         from: now ? (nowRef ? null : now.value) : null,
+        fromRef: nowRef,
+        to: ref ? null : item.value,
+        toRef: ref,
+        isSecret: Boolean(ref),
+        valueDiff,
+        // 这个密钥当前被谁引用（回滚它就会连带改掉这些环境）
+        sharedEnvs: ref ? usesOf(ref) : [],
+        // 那一版引用的密钥名已经不存在了 —— 回滚它只会造出一个悬空引用
+        dangling: Boolean(ref) && secrets.get(ref) === undefined,
+      });
+    }
+
+    // 当前有、那一版没有的键 = 回滚会被删掉
+    const vKeys = new Set(v.vars.map((x) => x.key));
+    for (const now of cur) {
+      if (vKeys.has(now.key)) continue;
+      const ref = secretRefOf(now.value);
+      changes.push({
+        key: now.key,
+        from: ref ? null : now.value,
+        fromRef: ref,
+        to: null,
+        toRef: null,
+        isSecret: Boolean(ref),
+        sharedEnvs: ref ? usesOf(ref) : [],
+        removing: true,
+      });
+    }
+
+    const secretChanges = changes.filter((x) => x.isSecret);
+    const affected = [...new Set(secretChanges.flatMap((x) => x.sharedEnvs.map((s) => `${s.slug}/${s.env}`)))];
+    return {
+      data: {
+        version: body.id,
+        changes,
+        secretChanges: secretChanges.length,
+        affectedEnvs: affected,
+      },
+    };
+  });
+
+  route('POST', '/api/components/:slug/envs/:env/rollback', async ({ params, body }) => {
+    const c = store.get(params.slug);
+    if (!c) throw new HttpError(404, '组件不存在');
+    const v = history.read(params.slug, params.env, body.id);
+    if (!v) throw new HttpError(404, '版本不存在');
+
+    // 默认**只回滚配置**。密码是全局共享的，要不要一起退回去得用户明说。
+    const skipSecrets = body.skipSecrets !== false;
+
+    const secretWrites = [];
+    const affected = new Set();
+    const kept = [];
+
+    const vars = [];
+    for (const item of v.vars) {
+      const ref = secretRefOf(item.value);
+      if (!ref) { vars.push(item); continue; }
+
+      if (skipSecrets) {
+        // 不动密钥文件。只回滚配置 —— 但那一版引用的密钥名要是已经不存在了，
+        // 写回去只会造出一个悬空引用，那就保留现在的。
+        if (secrets.get(ref) === undefined) {
+          const cur = c.readEnv(params.env).find((x) => x.key === item.key);
+          if (cur) { vars.push(cur); kept.push(item.key); }
+          continue;
+        }
+        vars.push(item);
+        continue;
+      }
+
+      // 连密码一起回滚：把历史里的值写回密钥文件（**全局生效**）
+      const val = history.secretAt(params.slug, params.env, body.id, ref);
+      if (val !== undefined && val !== null && secrets.get(ref) !== val) {
+        secretWrites.push({ ref, value: val });
+        // 谁在用这个密钥 —— 都会被连带改掉
+        for (const comp of store.list()) {
+          for (const env of comp.envNames()) {
+            if (comp.readEnv(env).some((x) => secretRefOf(x.value) === ref)) {
+              affected.add(`${comp.slug}/${env}`);
+            }
+          }
+        }
+      }
+      vars.push(item);
+    }
+
+    const { rec } = commitEnv(ctx, {
+      slug: params.slug,
+      env: params.env,
+      vars,
+      action: 'rollback',
+      summary: `回滚到 ${body.id}`,
+      secretWrites,
+    });
+    audit.record({
+      action: 'rollback',
+      component: c.name,
+      env: params.env,
+      detail: body.id,
