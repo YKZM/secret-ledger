@@ -1098,3 +1098,103 @@ export function createApi(ctx) {
       component: c.name,
       env: params.env,
       detail: body.id,
+    });
+    return {
+      data: {
+        ok: true,
+        version: rec.id,
+        skipSecrets,
+        affectedEnvs: [...affected],
+        keptKeys: kept,
+        secretWrites: secretWrites.length,
+      },
+    };
+  });
+
+  // ---------------------------------------------------------- 与基线的差异台
+
+  /**
+   * 某个环境相对基线环境的三组差异。
+   *
+   * 总览表格上那个胶囊点开就是这张表：
+   *   missing 基线有、它没有   → 真问题，该补
+   *   changed 键都在、值不一样 → 正常（dev 的 HOST 本来就该和 prod 不同）
+   *   extra   它多出来的       → 只是记下来，不报警
+   *
+   * 密钥只回引用名和掩码，明文一个字都不往外送。
+   */
+  route('GET', '/api/components/:slug/envs/:env/diff', async ({ params, query }) => {
+    const c = store.get(params.slug);
+    if (!c) throw new HttpError(404, '组件不存在');
+    const envs = c.envNames();
+    const baseEnv = String(query.base || config.baselineEnv);
+    const hasBase = envs.includes(baseEnv);
+    const isBase = params.env === baseEnv;
+
+    const baseVars = hasBase ? c.readEnv(baseEnv) : [];
+    const vars = c.readEnv(params.env);
+
+    const one = (v) => {
+      const ref = secretRefOf(v.value);
+      return ref
+        ? { key: v.key, value: null, secretRef: ref, isSecret: true, masked: maskOf() }
+        : { key: v.key, value: v.value, secretRef: null, isSecret: false, masked: null };
+    };
+
+    const baseMap = new Map(baseVars.map((v) => [v.key, v]));
+    const mineMap = new Map(vars.map((v) => [v.key, v]));
+
+    const missing = [];
+    const changed = [];
+    const extra = [];
+    for (const [k, b] of baseMap) {
+      const m = mineMap.get(k);
+      if (!m) { missing.push(one(b)); continue; }
+      if (m.value !== b.value) changed.push({ ...one(b), mine: one(m) });
+    }
+    for (const [k, m] of mineMap) {
+      if (!baseMap.has(k)) extra.push(one(m));
+    }
+
+    return {
+      data: {
+        slug: params.slug,
+        name: c.name,
+        env: params.env,
+        baseEnv,
+        hasBaseline: hasBase && !isBase,
+        isBaseline: isBase,
+        missing,
+        changed,
+        extra,
+      },
+    };
+  });
+
+  /**
+   * 按差异台的待办批量写入 —— **一版搞定**，不是改一个存一次。
+   *
+   * add       新键（值可以给明文，也可以给 ref —— 密钥走引用，明文不进清单）
+   * overwrite 把某个键改回基线的值
+   * remove    删掉它多出来的键
+   */
+  route('POST', '/api/components/:slug/envs/:env/fill', async ({ params, body }) => {
+    const c = store.get(params.slug);
+    if (!c) throw new HttpError(404, '组件不存在');
+    const envs = c.envNames();
+    const baseEnv = String(body.base || config.baselineEnv);
+    if (!envs.includes(baseEnv)) throw new HttpError(400, `基线环境 ${baseEnv} 不存在`);
+    if (params.env === baseEnv) throw new HttpError(400, '基线环境不能自己补自己');
+
+    const baseVars = c.readEnv(baseEnv);
+    const baseMap = new Map(baseVars.map((v) => [v.key, v]));
+    let vars = c.readEnv(params.env).slice();
+
+    const applied = [];
+    const skipped = [];
+
+    const put = (key, value) => {
+      const idx = vars.findIndex((v) => v.key === key);
+      const item = { key, value, raw: `${key}=${value}`, secretRef: secretRefOf(value) };
+      if (idx >= 0) vars[idx] = item; else vars.push(item);
+    };
