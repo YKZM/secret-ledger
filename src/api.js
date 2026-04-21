@@ -1198,3 +1198,103 @@ export function createApi(ctx) {
       const item = { key, value, raw: `${key}=${value}`, secretRef: secretRefOf(value) };
       if (idx >= 0) vars[idx] = item; else vars.push(item);
     };
+
+    for (const a of body.add || []) {
+      if (!a || !a.key) continue;
+      // 密钥只认引用 —— 明文永远只留在用户自己那个文件里
+      const value = a.ref ? `@secret:${a.ref}` : String(a.value ?? '');
+      put(a.key, value);
+      applied.push({ key: a.key, op: 'add', secret: Boolean(a.ref) });
+    }
+    for (const key of body.overwrite || []) {
+      const b = baseMap.get(key);
+      if (!b) { skipped.push({ key, why: '基线里没这个键' }); continue; }
+      put(key, b.value);
+      applied.push({ key, op: 'overwrite', secret: Boolean(secretRefOf(b.value)) });
+    }
+    for (const key of body.remove || []) {
+      const before = vars.length;
+      vars = vars.filter((v) => v.key !== key);
+      if (vars.length === before) { skipped.push({ key, why: '本来就没有' }); continue; }
+      applied.push({ key, op: 'remove' });
+    }
+
+    if (!applied.length) throw new HttpError(400, '没有要写的改动');
+
+    const { rec } = commitEnv(ctx, {
+      slug: params.slug,
+      env: params.env,
+      vars,
+      action: 'fill',
+      summary: `补齐 ${applied.length} 处（对基线 ${baseEnv}）`,
+    });
+    audit.record({
+      action: 'fill',
+      component: c.name,
+      env: params.env,
+      detail: applied.map((a) => `${a.op}:${a.key}`).join(', '),
+    });
+    return { data: { ok: true, version: rec.id, applied, skipped } };
+  });
+
+  // ---------------------------------------------------------- 体检
+
+  /**
+   * 全仓库体检报告。
+   *
+   * 把散在各处的问题（悬空引用、孤儿密钥、密码复用、没记全、漂移）
+   * 收到一张纸上 —— 否则你得自己知道去哪儿找。
+   *
+   * 每条问题都带**能点一下就去修**的落点，不做「只读报告」那种没用的事。
+   */
+  route('GET', '/api/doctor', async () => {
+    const issues = [];
+    const secretData = secrets.list();
+    const refs = new Map();          // ref → 用在哪
+    const reuseGroups = [];
+
+    for (const c of store.list()) {
+      const envs = c.envNames();
+      for (const env of envs) {
+        const vars = c.readEnv(env);
+        for (const v of vars) {
+          const ref = secretRefOf(v.value);
+          if (!ref) continue;
+          if (!refs.has(ref)) refs.set(ref, []);
+          refs.get(ref).push({ slug: c.slug, name: c.name, env, key: v.key });
+        }
+      }
+    }
+
+    // 1. 悬空引用：@secret:X 但 X 不在密钥文件里
+    for (const [ref, places] of refs) {
+      if (secretData[ref] !== undefined) continue;
+      issues.push({
+        id: `dangling:${ref}`,
+        severity: 'high',
+        kind: 'dangling',
+        title: `密钥 ${ref} 不存在`,
+        detail: `${places.length} 个变量指向它，但密钥文件里没有这一条`,
+        where: places,
+      });
+    }
+
+    // 2. 孤儿密钥：文件里有，但没有任何地方引用
+    const orphans = Object.keys(secretData).filter((k) => !refs.has(k));
+    if (orphans.length) {
+      issues.push({
+        id: 'orphan',
+        severity: 'low',
+        kind: 'orphan',
+        title: `${orphans.length} 个密钥没人用`,
+        detail: `密钥文件里有，但没有任何变量引用：${orphans.join('、')}`,
+        where: [],
+        keys: orphans,
+      });
+    }
+
+    // 3. 密码复用
+    for (const g of collectReuse(ctx)) {
+      issues.push({
+        id: `reuse:${g.fingerprint}`,
+        severity: g.count > 2 ? 'mid' : 'low',
