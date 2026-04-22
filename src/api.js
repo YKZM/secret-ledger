@@ -1398,3 +1398,103 @@ export function createApi(ctx) {
     const b = String(query.b || '').trim();
     if (!a || !b) throw new HttpError(400, '缺少 a 或 b');
     if (a === b) throw new HttpError(400, '两个环境一样');
+    return { data: diffEnvs(ctx, a, b) };
+  });
+
+  // ---------------------------------------------------------- 时间轴 / 时间机器
+
+  /**
+   * 全局时间轴：所有组件、所有环境的版本，按时间摊开。
+   *
+   * 抽屉里的历史是「一个组件一条线」，这里把所有的线并排放 ——
+   * 回答的是「上周改了什么」这种**按时间切**的问题。
+   */
+  route('GET', '/api/timeline', async ({ query }) => {
+    const tl = buildTimeline(ctx);
+    const days = dayBuckets(tl.events);
+    return {
+      data: {
+        lanes: tl.lanes,
+        events: tl.events,
+        days,
+        from: tl.from,
+        to: tl.to,
+        // 只回统计，不回内容 —— 时间轴本身不需要明文
+        stats: {
+          lanes: tl.lanes.length,
+          events: tl.events.length,
+          days: days.length,
+        },
+        slug: query.slug || null,
+      },
+    };
+  });
+
+  /**
+   * 时间机器：给一个时刻，问「那一刻整个仓库长什么样」。
+   *
+   * 返回的是每个泳道当时的版本号 —— 不含变量内容，
+   * 要看某一版的具体内容再单独取（版本接口本身就是只读 + 解算后比差异）。
+   */
+  route('GET', '/api/timeline/state', async ({ query }) => {
+    const at = query.at;
+    if (!at) throw new HttpError(400, '缺少 at');
+    const tl = buildTimeline(ctx);
+    const lanes = stateAt(tl, at);
+    // 那一时刻之前发生过的所有事件 —— 事件流的「截至此刻」
+    const upto = tl.events.filter((e) => String(e.at) <= String(at));
+    return {
+      data: {
+        at,
+        lanes,
+        count: lanes.filter((l) => l.existed).length,
+        changedCount: lanes.filter((l) => l.existed && (l.changed || l.added || l.removed)).length,
+        events: upto.slice(-60).reverse(),
+        eventTotal: upto.length,
+      },
+    };
+  });
+
+  /**
+   * 全局时间对比：两个时刻之间，整个仓库变了什么。
+   *
+   * 范围是**全仓库**，不是单个组件 —— 「上周三到现在改了什么」只能靠这个。
+   */
+  route('GET', '/api/timeline/diff', async ({ query }) => {
+    const { from, to } = query;
+    if (!from || !to) throw new HttpError(400, '缺少 from / to');
+    const out = diffMoments(ctx, from, to);
+    return { data: out };
+  });
+
+  // ---------------------------------------------------------- 自上次以来
+
+  /**
+   * 「我上次看到哪儿了」。
+   *
+   * 时间机器要你自己想起是上周三；这里工具替你记着 ——
+   * 打卡点存在 `.mw/seen.json`（只有时间戳和版本号，没有任何配置内容）。
+   *
+   * 逐实例打卡才是准的：你很可能是「昨天看了 redis，今天看了 mysql」，
+   * 用一个全局时间会把一边算错。没打过卡的实例回退到全局打卡点；
+   * 连全局也没有 → 它不参与（「一直如此」不是「变了」）。
+   */
+  route('GET', '/api/seen', async () => {
+    const marks = ctx.seen ? ctx.seen.read() : { at: null, lanes: {} };
+    const diff = diffSince(ctx, marks.lanes, marks.at);
+    return {
+      data: {
+        at: marks.at,
+        lanes: marks.lanes,
+        diff,
+        totals: diff.totals,
+      },
+    };
+  });
+
+  /** 打卡。给了 slug+env 就只记这一个实例，否则记全局。 */
+  route('POST', '/api/seen', async ({ body }) => {
+    if (!ctx.seen) throw new HttpError(500, '打卡功能不可用');
+    const at = new Date().toISOString();
+    if (body.slug && body.env) {
+      const c = store.get(body.slug);
