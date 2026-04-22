@@ -1298,3 +1298,103 @@ export function createApi(ctx) {
       issues.push({
         id: `reuse:${g.fingerprint}`,
         severity: g.count > 2 ? 'mid' : 'low',
+        kind: 'reuse',
+        title: `同一个密码用在 ${g.count} 个地方`,
+        detail: `轮换密码时这些地方要一起改：${g.places.map((p) => `${p.name}/${p.env}`).join('、')}`,
+        where: g.places.map((p) => ({ slug: p.slug, name: p.name, env: p.env })),
+        fingerprint: g.fingerprint,
+        refs: g.refs,
+      });
+    }
+
+    // 4. 没记全：矩阵里的缺口
+    const matrix = buildMatrix(ctx);
+    const gapMap = new Map();
+    for (const g of matrix.gaps) {
+      const k = `${g.slug}::${g.env}`;
+      if (!gapMap.has(k)) gapMap.set(k, { slug: g.slug, name: g.name, env: g.env, roles: [] });
+      gapMap.get(k).roles.push(g.role);
+    }
+    for (const g of gapMap.values()) {
+      const label = { user: '用户名', password: '密码', host: '地址', port: '端口' };
+      issues.push({
+        id: `gap:${g.slug}::${g.env}`,
+        severity: g.roles.includes('password') ? 'mid' : 'low',
+        kind: 'gap',
+        title: `${g.name} / ${g.env} 缺${g.roles.map((r) => label[r]).join('、')}`,
+        detail: '记全了才连得上 —— 缺哪一项一目了然',
+        where: [{ slug: g.slug, name: g.name, env: g.env }],
+        roles: g.roles,
+      });
+    }
+
+    // 5. 缺变量：基线有的键它没有 —— 这是真问题，值得报
+    for (const row of buildRows(ctx).rows) {
+      if (row.status !== 'gap') continue;
+      issues.push({
+        id: `gap:${row.slug}::${row.env}`,
+        severity: 'mid',
+        kind: 'gap',
+        title: `${row.name} / ${row.env} 少了 ${row.missing.length} 个变量`,
+        detail: row.missing.join('、'),
+        where: [{ slug: row.slug, name: row.name, env: row.env }],
+      });
+    }
+
+    // 6. 空环境：文件在但一个变量都没有
+    for (const row of buildRows(ctx).rows) {
+      if (row.varCount !== 0) continue;
+      issues.push({
+        id: `empty:${row.slug}::${row.env}`,
+        severity: 'low',
+        kind: 'empty',
+        title: `${row.name} / ${row.env} 是空的`,
+        detail: '这个环境还没有任何变量',
+        where: [{ slug: row.slug, name: row.name, env: row.env }],
+      });
+    }
+
+    const order = { high: 0, mid: 1, low: 2 };
+    issues.sort((a, b) => order[a.severity] - order[b.severity]);
+    const summary = {
+      high: issues.filter((i) => i.severity === 'high').length,
+      mid: issues.filter((i) => i.severity === 'mid').length,
+      low: issues.filter((i) => i.severity === 'low').length,
+      total: issues.length,
+    };
+    return { data: { issues, summary } };
+  });
+
+  // ---------------------------------------------------------- 覆盖矩阵
+
+  /**
+   * 组件 × 环境 的覆盖矩阵。
+   * 表格是按行看的，矩阵是按格子看的 —— 缺口自己会跳出来。
+   */
+  route('GET', '/api/matrix', async () => {
+    const m = buildMatrix(ctx);
+    return { data: m };
+  });
+
+  // ---------------------------------------------------------- 落差矩阵
+
+  /**
+   * 环境 × 环境：每一对环境差多远。
+   *
+   * 别的视图都只跟基线比。这里每一对都比 ——
+   * 「test 和 dev 哪个更接近 prod」这种问题，
+   * 只看基线是答不出来的。
+   */
+  route('GET', '/api/drift', async () => {
+    const d = buildDriftMatrix(ctx);
+    return { data: d };
+  });
+
+  /**
+   * 两个环境的落差明细：哪个键在这边有、那边没有。
+   */
+  route('GET', '/api/drift/diff', async ({ query }) => {
+    const a = String(query.a || '').trim();
+    const b = String(query.b || '').trim();
+    if (!a || !b) throw new HttpError(400, '缺少 a 或 b');
+    if (a === b) throw new HttpError(400, '两个环境一样');
