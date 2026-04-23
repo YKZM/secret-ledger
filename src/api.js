@@ -1498,3 +1498,103 @@ export function createApi(ctx) {
     const at = new Date().toISOString();
     if (body.slug && body.env) {
       const c = store.get(body.slug);
+      if (!c) throw new HttpError(404, '组件不存在');
+      const versions = history.list(body.slug, body.env);
+      ctx.seen.markLane(body.slug, body.env, at, versions.length ? versions[0].id : null);
+      audit.record({ action: 'seen', component: c.name, env: body.env });
+    } else {
+      ctx.seen.markAll(at);
+      audit.record({ action: 'seen' });
+    }
+    const marks = ctx.seen.read();
+    const diff = diffSince(ctx, marks.lanes, marks.at);
+    return {
+      data: { at: marks.at, lanes: marks.lanes, diff, totals: diff.totals },
+    };
+  });
+
+  // ---------------------------------------------------------- 变量生命线
+
+  /**
+   * 有哪些变量可以选。
+   *
+   * 生命线的入口需要一张清单 —— 否则用户得先知道变量名才敢用。
+   */
+  route('GET', '/api/lifeline/keys', async ({ query }) => {
+    const all = collectKeys(ctx);
+    const q = String(query.q || '').trim().toLowerCase();
+    const keys = q ? all.filter((k) => k.key.toLowerCase().includes(q)) : all;
+    return {
+      data: {
+        keys: keys.slice(0, 300),
+        total: keys.length,
+        truncated: keys.length > 300,
+      },
+    };
+  });
+
+  /**
+   * 一个变量的生命线。
+   *
+   * 两个视角：
+   *   lanes  —— 每个实例上，这个变量的出生 / 变化 / 消失
+   *   now    —— 这个变量在各个实例里**现在**长什么样（谁有谁没有、谁值不同）
+   *
+   * 密钥只给引用名。「两个实例的密码是不是同一个」在服务端比完，
+   * 只回一个分组号 —— 既不漏信息，也不外泄明文。
+   */
+  route('GET', '/api/lifeline/:key', async ({ params }) => {
+    const key = String(params.key || '').trim();
+    if (!key) throw new HttpError(400, '缺少 key');
+    const life = buildLifeline(ctx, key);
+    const now = snapshot(ctx, key);
+    return {
+      data: {
+        key,
+        lanes: life.lanes,
+        events: life.events,
+        summary: life.summary,
+        now: now.rows,
+        groups: now.groups,
+      },
+    };
+  });
+
+  /**
+   * 变量矩阵：变量 × 环境。
+   *
+   * 生命线是「一个变量看遍所有环境」；矩阵是「所有变量一眼看遍所有环境」。
+   * 分母是「这个环境里**存在的**组件数」—— 一个组件压根没有 staging，
+   * 那它不算「staging 缺这个变量」。
+   */
+  route('GET', '/api/varmatrix', async () => {
+    const m = buildVarMatrix(ctx);
+    return { data: m };
+  });
+
+  // ---------------------------------------------------------- 实例拓扑
+
+  /**
+   * 谁连着谁。
+   *
+   * 边不是配置出来的，是**从值里读出来的** ——
+   * 一个变量的值字面包含了另一个变量的值，就有一条「依赖」。
+   *
+   * 全部比较在服务端做，响应里只有**结构**（谁的哪个键依赖了谁的哪个键），
+   * 没有任何明文。
+   */
+  route('GET', '/api/topology', async () => {
+    const t = buildTopology(ctx);
+    return { data: t };
+  });
+
+  /**
+   * 影响面：改了这个值，谁会跟着断。
+   *
+   * 「改 redis 的密码之前，先看看有谁在用它」——
+   * 这是拓扑唯一真正有用的时刻。
+   */
+  route('GET', '/api/topology/impact', async ({ query }) => {
+    const slug = String(query.slug || '').trim();
+    const key = String(query.key || '').trim();
+    if (!slug || !key) throw new HttpError(400, '缺少 slug 或 key');
