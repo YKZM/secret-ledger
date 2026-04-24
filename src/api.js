@@ -1598,3 +1598,103 @@ export function createApi(ctx) {
     const slug = String(query.slug || '').trim();
     const key = String(query.key || '').trim();
     if (!slug || !key) throw new HttpError(400, '缺少 slug 或 key');
+    const env = query.env ? String(query.env).trim() : null;
+    const impact = blastRadius(ctx, slug, key, env);
+    return { data: impact };
+  });
+
+  // ---------------------------------------------------------- 密钥世系
+
+  /**
+   * 一个密钥名的家谱。
+   *
+   * 改名是跨文件的手术 —— 这份世系回答的是
+   * 「这个名字是从哪儿来的、中间转过几手、现在谁还在用旧名」。
+   */
+  route('GET', '/api/lineage', async ({ query }) => {
+    const name = query.name ? String(query.name).trim() : null;
+    return { data: buildLineage(ctx, name) };
+  });
+
+  // ---------------------------------------------------------- 密钥影响面
+
+  /**
+   * 改一个密钥，会波及哪些地方。
+   *
+   * 密钥文件是所有环境共享的一份 —— 正常引用（`@secret:REF`）会自动跟着变。
+   * 但**抄进连接串的密码**不会跟着变，而且没人会提醒你。
+   * 这里把那种地方揪出来。
+   */
+  route('GET', '/api/secret-impact', async ({ query }) => {
+    const ref = query.ref ? String(query.ref).trim() : null;
+    if (ref) return { data: analyzeSecret(ctx, ref) };
+    return { data: analyzeAllSecrets(ctx) };
+  });
+
+  // ---------------------------------------------------------- 跨环境增量补丁
+
+  /**
+   * 解析补丁的源版本。
+   * list() 返回新的在前，所以「上一版」在 to 的下一个位置。
+   */
+  function resolveSourceVersions(slug, env, fromId, toId) {
+    const versions = history.list(slug, env);
+    if (!versions.length) throw new HttpError(400, '源环境还没有历史版本');
+    const to = toId ? versions.find((v) => v.id === toId) : versions[0];
+    if (!to) throw new HttpError(404, `版本不存在: ${toId}`);
+    let from = null;
+    if (fromId) {
+      from = versions.find((v) => v.id === fromId);
+      if (!from) throw new HttpError(404, `版本不存在: ${fromId}`);
+    } else {
+      const pos = versions.findIndex((v) => v.id === to.id);
+      from = pos >= 0 && pos + 1 < versions.length ? versions[pos + 1] : null;
+    }
+    const theirs = history.read(slug, env, to.id);
+    const base = from ? history.read(slug, env, from.id) : null;
+    if (!theirs) throw new HttpError(404, '版本不存在');
+    return {
+      fromId: from ? from.id : null,
+      toId: to.id,
+      baseVars: base ? base.vars : [],
+      theirsVars: theirs.vars,
+    };
+  }
+
+  /** 补丁里会不会引用到不存在的密钥（悬空 ref）。 */
+  function danglingRefs(changes) {
+    const out = [];
+    for (const c of changes) {
+      const ref = c.theirs && c.theirs.ref;
+      if (ref && secrets.get(ref) === undefined && !out.includes(ref)) out.push(ref);
+    }
+    return out;
+  }
+
+  route('POST', '/api/components/:slug/envs/:env/patch/preview', async ({ params, body }) => {
+    const targetSlug = body.targetSlug || params.slug;
+    const targetEnv = body.targetEnv;
+    if (!targetEnv) throw new HttpError(400, '缺少 targetEnv');
+    const tc = store.get(targetSlug);
+    if (!tc) throw new HttpError(404, '目标组件不存在');
+    const src = resolveSourceVersions(params.slug, params.env, body.fromId, body.toId);
+    const ours = tc.readEnv(targetEnv);
+    const { changes, stats } = computePatch({
+      baseVars: src.baseVars,
+      theirsVars: src.theirsVars,
+      oursVars: ours,
+    });
+    return {
+      data: {
+        source: {
+          slug: params.slug,
+          env: params.env,
+          fromId: src.fromId,
+          toId: src.toId,
+        },
+        target: { slug: targetSlug, env: targetEnv },
+        changes: describePatch(changes, { mask: maskOf }),
+        stats,
+        danglingSecrets: danglingRefs(changes),
+      },
+    };
