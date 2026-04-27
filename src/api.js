@@ -1698,3 +1698,103 @@ export function createApi(ctx) {
         danglingSecrets: danglingRefs(changes),
       },
     };
+  });
+
+  route('POST', '/api/components/:slug/envs/:env/patch/apply', async ({ params, body }) => {
+    const targetSlug = body.targetSlug || params.slug;
+    const targetEnv = body.targetEnv;
+    if (!targetEnv) throw new HttpError(400, '缺少 targetEnv');
+    const tc = store.get(targetSlug);
+    if (!tc) throw new HttpError(404, '目标组件不存在');
+    const src = resolveSourceVersions(params.slug, params.env, body.fromId, body.toId);
+    const ours = tc.readEnv(targetEnv);
+    const { changes, stats } = computePatch({
+      baseVars: src.baseVars,
+      theirsVars: src.theirsVars,
+      oursVars: ours,
+    });
+
+    // 冲突必须有人拍板，不给它默认值
+    const resolutions = body.resolutions || {};
+    const unresolved = changes.filter(
+      (c) => c.status === 'conflict' && !resolutions[c.key],
+    );
+    if (unresolved.length) {
+      throw new HttpError(409, `还有 ${unresolved.length} 处冲突没决定怎么处理`, {
+        conflicts: unresolved.map((c) => c.key),
+      });
+    }
+
+    const { vars, applied, skipped } = applyPatch({
+      oursVars: ours,
+      changes,
+      resolutions,
+    });
+
+    // 打完补丁也要记一版 —— 这样「dev 上次更新是什么样子」同样查得到
+    const { rec } = commitEnv(ctx, {
+      slug: targetSlug,
+      env: targetEnv,
+      vars,
+      action: 'patch',
+      summary: `从 ${params.slug}/${params.env} ${src.fromId || '空'}→${src.toId} 打补丁`,
+    });
+    audit.record({
+      action: 'patch',
+      component: tc.name,
+      env: targetEnv,
+      detail: `${params.slug}/${params.env} ${src.toId}`,
+    });
+    return {
+      data: {
+        ok: true,
+        version: rec.id,
+        applied,
+        skipped,
+        stats,
+      },
+    };
+  });
+
+  // ---------------------------------------------------------- 跨环境增量补丁（扇出）
+
+  /**
+   * 扇出：把同一段改动推到**多个**目标环境，一次算清楚每个目标会怎样。
+   *
+   * 真实的活是「prod 改完了，dev/test/staging 都要跟上」。
+   * 一个一个来，每次都要重看一遍冲突 —— 而且每个目标的冲突点还不一样。
+   * 扇出把它摊成一张表：行是改动的键，列是目标环境，格子是冲突。
+   *
+   * 目标可以是**别的组件**的环境 —— 「Redis 的地址改了，Nginx 里写死的
+   * 那条 upstream 也得跟着改」是同一类活。
+   */
+  function normalizeTargets(raw, source) {
+    const list = Array.isArray(raw) ? raw : [];
+    const out = [];
+    for (const t of list) {
+      const slug = typeof t === 'string' ? t : t && t.slug;
+      const env = typeof t === 'string' ? null : t && t.env;
+      if (!slug || !env) continue;
+      if (slug === source.slug && env === source.env) continue; // 源环境自己不算目标
+      if (out.some((x) => x.slug === slug && x.env === env)) continue;
+      out.push({ slug, env });
+    }
+    return out;
+  }
+
+  /** 源这一版真正改过的键。 */
+  function sourceChangedRows(src) {
+    // 把 ours 假装成 theirs：所有改动都会算成 noop，但列表正好就是「改动过的键」。
+    return computePatch({
+      baseVars: src.baseVars,
+      theirsVars: src.theirsVars,
+      oursVars: src.theirsVars,
+    }).changes;
+  }
+
+  route('POST', '/api/components/:slug/envs/:env/patch/fanout/preview', async ({ params, body }) => {
+    const src = resolveSourceVersions(params.slug, params.env, body.fromId, body.toId);
+    const targets = normalizeTargets(body.targets, { slug: params.slug, env: params.env });
+
+    const rows = sourceChangedRows(src).map((c) => ({
+      key: c.key,
