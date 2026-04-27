@@ -1798,3 +1798,103 @@ export function createApi(ctx) {
 
     const rows = sourceChangedRows(src).map((c) => ({
       key: c.key,
+      op: c.op,
+      kind: c.kind,
+      warn: c.warn,
+      base: describeOne(c.base, maskOf),
+      theirs: describeOne(c.theirs, maskOf),
+    }));
+
+    const out = [];
+    for (const t of targets) {
+      const tc = store.get(t.slug);
+      if (!tc) {
+        // 目标坏了不该拖垮其它目标 —— 标出来，让用户自己拿掉
+        out.push({ slug: t.slug, env: t.env, name: t.slug, error: '目标组件不存在', stats: {}, cells: {} });
+        continue;
+      }
+      const ours = tc.readEnv(t.env);
+      // 跨组件只搬同名的键 —— 「Redis 改了密码」不该给 MySQL 塞一个 REDIS_PASSWORD
+      const onlyKeys = t.slug === params.slug ? null : new Set(ours.map((v) => v.key));
+      const { changes, stats } = computePatch({
+        baseVars: src.baseVars,
+        theirsVars: src.theirsVars,
+        oursVars: ours,
+        onlyKeys,
+      });
+      const described = describePatch(changes, { mask: maskOf });
+      const cells = {};
+      for (const c of described) {
+        cells[c.key] = {
+          status: c.status,
+          reason: c.reason,
+          op: c.op,
+          warn: c.warn,
+          ours: c.ours,
+          theirs: c.theirs,
+        };
+      }
+      out.push({ slug: t.slug, env: t.env, name: tc.name, stats, cells });
+    }
+
+    return {
+      data: {
+        source: { slug: params.slug, env: params.env, fromId: src.fromId, toId: src.toId },
+        rows,
+        targets: out,
+        danglingSecrets: danglingRefs(sourceChangedRows(src)),
+      },
+    };
+  });
+
+  route('POST', '/api/components/:slug/envs/:env/patch/fanout/apply', async ({ params, body }) => {
+    const src = resolveSourceVersions(params.slug, params.env, body.fromId, body.toId);
+    const targets = normalizeTargets(body.targets, { slug: params.slug, env: params.env });
+    if (!targets.length) throw new HttpError(400, '没有目标环境');
+
+    const dflt = body.defaultResolution || null;
+    if (dflt && !RESOLUTIONS.includes(dflt)) {
+      throw new HttpError(400, `未知的默认处置方式: ${dflt}`);
+    }
+
+    // 两段式：先全部算一遍、全部验一遍，再一个一个写。
+    // 不然推到第三个环境炸了，前两个已经写回去了。
+    //
+    // 但「硬错误」是**隔离**的：某个目标组件不存在、某个目标写不进去，
+    // 不该拖垮其它目标 —— 汇总里写清楚就行。
+    // 「冲突没拍板」不隔离：那是用户还没决定，不是失败。
+    const plans = [];
+    for (const t of targets) {
+      const tc = store.get(t.slug);
+      if (!tc) {
+        plans.push({ target: t, error: '目标组件不存在' });
+        continue;
+      }
+      try {
+        const ours = tc.readEnv(t.env);
+        const onlyKeys = t.slug === params.slug ? null : new Set(ours.map((v) => v.key));
+        const { changes, stats } = computePatch({
+          baseVars: src.baseVars,
+          theirsVars: src.theirsVars,
+          oursVars: ours,
+          onlyKeys,
+        });
+        const perTarget = (body.resolutions && body.resolutions[`${t.slug}::${t.env}`]) || {};
+        const resolutions = {};
+        const unresolved = [];
+        for (const c of changes) {
+          if (c.status !== 'conflict') continue;
+          const r = perTarget[c.key] || dflt;
+          if (!r) { unresolved.push(c.key); continue; }
+          if (!RESOLUTIONS.includes(r)) throw new HttpError(400, `未知的处置方式: ${r}`);
+          resolutions[c.key] = r;
+        }
+        plans.push({ target: t, name: tc.name, ours, changes, stats, resolutions, unresolved });
+      } catch (e) {
+        plans.push({ target: t, error: e.message || '算不了这个目标' });
+      }
+    }
+
+    const totalUnresolved = plans.reduce((n, p) => n + (p.unresolved ? p.unresolved.length : 0), 0);
+    if (totalUnresolved) {
+      throw new HttpError(409, `还有 ${totalUnresolved} 处冲突没决定怎么处理`, {
