@@ -1898,3 +1898,103 @@ export function createApi(ctx) {
     const totalUnresolved = plans.reduce((n, p) => n + (p.unresolved ? p.unresolved.length : 0), 0);
     if (totalUnresolved) {
       throw new HttpError(409, `还有 ${totalUnresolved} 处冲突没决定怎么处理`, {
+        conflicts: plans.flatMap((p) => (p.unresolved || []).map((k) => `${p.target.slug}/${p.target.env}:${k}`)),
+      });
+    }
+
+    const results = [];
+    for (const p of plans) {
+      if (p.error) {
+        results.push({ slug: p.target.slug, env: p.target.env, ok: false, error: p.error });
+        continue;
+      }
+      try {
+        const { vars, applied, skipped } = applyPatch({
+          oursVars: p.ours,
+          changes: p.changes,
+          resolutions: p.resolutions,
+        });
+        const { rec } = commitEnv(ctx, {
+          slug: p.target.slug,
+          env: p.target.env,
+          vars,
+          action: 'patch',
+          summary: `从 ${params.slug}/${params.env} ${src.fromId || '空'}→${src.toId} 打补丁`,
+        });
+        audit.record({
+          action: 'patch',
+          component: p.name,
+          env: p.target.env,
+          detail: `${params.slug}/${params.env} ${src.toId}`,
+        });
+        results.push({
+          slug: p.target.slug,
+          env: p.target.env,
+          ok: true,
+          version: rec.id,
+          applied: applied.length,
+          skipped: skipped.length,
+        });
+      } catch (e) {
+        results.push({ slug: p.target.slug, env: p.target.env, ok: false, error: e.message || '写不进去' });
+      }
+    }
+
+    return {
+      data: {
+        ok: results.every((r) => r.ok),
+        results,
+        okCount: results.filter((r) => r.ok).length,
+        failCount: results.filter((r) => !r.ok).length,
+      },
+    };
+  });
+
+  // ---------------------------------------------------------- schema 版本线
+
+  route('GET', '/api/components/:slug/envs/:env/schema', async ({ params }) => {
+    const c = store.get(params.slug);
+    if (!c) throw new HttpError(404, '组件不存在');
+    const inst = c.instance(params.env);
+    const historyList = c.schemaHistory(params.env).slice().reverse();
+    return {
+      data: {
+        current: {
+          schema: inst.schema,
+          note: inst.schemaNote,
+          at: historyList.length ? historyList[0].at : null,
+        },
+        history: historyList,
+      },
+    };
+  });
+
+  route('PATCH', '/api/components/:slug/envs/:env/schema', async ({ params, body }) => {
+    const c = store.setSchema(params.slug, params.env, {
+      schema: body.schema,
+      note: body.note,
+    });
+    if (!c) throw new HttpError(404, '组件不存在');
+    audit.record({
+      action: 'schema',
+      component: c.name,
+      env: params.env,
+      detail: body.schema || '',
+    });
+    return { data: { ok: true } };
+  });
+
+  // ---------------------------------------------------------- 凭据台账
+
+  route('GET', '/api/credentials', async () => {
+    const items = [];
+    for (const c of store.list()) {
+      for (const env of c.envNames()) {
+        const inst = c.instance(env);
+        const vars = new Map(c.readEnv(env).map((v) => [v.key, v]));
+        const pick = (name) => {
+          if (!name) return { name: '', value: null, ref: null, isSecret: false, missing: false };
+          const v = vars.get(name);
+          if (!v) return { name, value: null, ref: null, isSecret: false, missing: true };
+          const ref = secretRefOf(v.value);
+          return { name, value: ref ? null : v.value, ref, isSecret: Boolean(ref), missing: false };
