@@ -1998,3 +1998,103 @@ export function createApi(ctx) {
           if (!v) return { name, value: null, ref: null, isSecret: false, missing: true };
           const ref = secretRefOf(v.value);
           return { name, value: ref ? null : v.value, ref, isSecret: Boolean(ref), missing: false };
+        };
+        for (const e of inst.entries || []) {
+          items.push({
+            slug: c.slug,
+            name: c.name,
+            env,
+            label: e.label,
+            scheme: e.scheme || '',
+            notes: e.notes || '',
+            varPrefix: e.varPrefix || '',
+            host: pick(e.host),
+            port: pick(e.port),
+            user: pick(e.user),
+            password: pick(e.password),
+          });
+        }
+      }
+    }
+    return { data: { items } };
+  });
+
+  /**
+   * 新建 / 修改一条连接条目。
+   *
+   * 条目本身不存值 —— 它声明「哪个变量扮演什么角色」，
+   * 值仍然落在 .env 里（密码落密钥文件，env 里只留 @secret:KEY）。
+   */
+  route('POST', '/api/components/:slug/envs/:env/entries', async ({ params, body }) => {
+    const c = store.get(params.slug);
+    if (!c) throw new HttpError(404, '组件不存在');
+    const label = String(body.label || '默认').trim() || '默认';
+    const inst = c.instance(params.env);
+    const entries = [...(inst.entries || [])];
+    const idx = entries.findIndex((e) => e.label === label);
+    const old = idx >= 0 ? entries[idx] : null;
+
+    const bound = new Set(entries.filter((e) => e !== old)
+      .flatMap((e) => [e.host, e.port, e.user, e.password]).filter(Boolean));
+    const taken = new Set(entries.filter((e) => e !== old)
+      .map((e) => e.varPrefix || prefixOfEntry(e)).filter(Boolean));
+
+    const vars = c.readEnv(params.env).slice();
+    const envKeys = new Set(vars.map((v) => v.key));
+    const isFirst = entries.filter((e) => e !== old).length === 0;
+
+    // 变量名前缀：条目名推出来的；冲突了就加编号
+    let prefix = (old && old.varPrefix) || makeVarPrefix(c.slug, label, taken);
+    for (let guard = 0; guard < 50; guard++) {
+      const expected = ENTRY_ROLES.map(([, sfx]) => `${prefix}_${sfx}`);
+      // 已被别的条目绑定 → 冲突；不是第一个条目时，env 里已有同名 → 也冲突
+      const clash = expected.some((n) => bound.has(n) || (!isFirst && envKeys.has(n)));
+      if (!clash) break;
+      prefix = bumpPrefix(prefix);
+    }
+
+    const next = {
+      label,
+      varPrefix: prefix,
+      scheme: body.scheme !== undefined ? body.scheme : (old ? old.scheme : ''),
+      notes: body.notes !== undefined ? body.notes : (old ? old.notes : ''),
+      host: old ? old.host : '',
+      port: old ? old.port : '',
+      user: old ? old.user : '',
+      password: old ? old.password : '',
+    };
+
+    const secretWrites = [];
+    const roles = [
+      ['host', 'HOST', body.host],
+      ['port', 'PORT', body.port],
+      ['user', 'USER', body.user],
+      ['password', 'PASSWORD', body.password],
+    ];
+    for (const [role, suffix, raw] of roles) {
+      if (raw === undefined || raw === null) continue;   // 没传这个字段 = 不动它
+      const value = String(raw);
+      // 变量名：优先用条目已绑定的；否则按前缀生成；
+      // 若 env 里已经有同名变量（多半是从 .env 导入的），直接复用它，不造重复
+      let name = next[role];
+      if (!name) {
+        const expected = `${prefix}_${suffix}`;
+        if (envKeys.has(expected) && !bound.has(expected)) {
+          name = expected;
+        } else if (isFirst) {
+          // 从 .env 导入来的变量名往往不是标准命名（REDIS_ADDR 而不是 REDIS_HOST）。
+          // 只有**第一个**条目、且候选唯一时才认领，否则宁可新造一个也不乱指。
+          const hint = ROLE_HINT[suffix] || [];
+          const cand = vars.filter((v) => !bound.has(v.key)
+            && hint.some((h) => v.key.toUpperCase().includes(h)));
+          name = cand.length === 1 ? cand[0].key : expected;
+        } else {
+          name = expected;
+        }
+      }
+      if (!value) {
+        const i = vars.findIndex((v) => v.key === name);
+        if (i >= 0) vars.splice(i, 1);
+        next[role] = '';
+        continue;
+      }
