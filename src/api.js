@@ -2198,3 +2198,103 @@ export function createApi(ctx) {
       },
     };
   });
+
+  // ---------------------------------------------------------- 搜索
+
+  route('GET', '/api/search', async ({ query }) => {
+    const q = query.q || '';
+    // mode=semantic 走意图解析；默认两种都跑，语义没结果时退回子串
+    const semantic = query.mode === 'semantic';
+    if (!semantic) {
+      const out = semanticSearch(ctx, q);
+      const plain = searchAll(ctx, q);
+      // 子串搜到但语义没覆盖到的，补进来
+      const seen = new Set(out.vars.map((v) => `${v.slug}::${v.env}::${v.key}`));
+      for (const v of plain.vars) {
+        if (!seen.has(`${v.slug}::${v.env}::${v.key}`)) out.vars.push(v);
+      }
+      if (!out.vars.length && plain.components.length) out.components = plain.components;
+      out.vars = out.vars.slice(0, 80);
+      out.mode = 'hybrid';
+      return { data: out };
+    }
+    return { data: { ...semanticSearch(ctx, q), mode: 'semantic' } };
+  });
+
+  // ---------------------------------------------------------- 密钥
+
+  route('POST', '/api/secrets/reveal', async ({ body }) => {
+    const keys = body.keys
+      ? (Array.isArray(body.keys) ? body.keys : [body.keys])
+      : (body.key ? [body.key] : []);
+    if (!keys.length) throw new HttpError(400, '缺少 key');
+    if (keys.length > MAX_REVEAL) {
+      throw new HttpError(400, `一次最多揭示 ${MAX_REVEAL} 个`);
+    }
+    const values = {};
+    for (const k of keys) {
+      const v = secrets.get(k);
+      if (v !== undefined) values[k] = v;
+    }
+    audit.record({
+      action: 'reveal',
+      component: body.component || null,
+      env: body.env || null,
+      key: keys.join(','),
+    });
+    return { data: { values }, noStore: true };
+  });
+
+  route('POST', '/api/secrets/copy', async ({ body }) => {
+    const v = secrets.get(body.key);
+    if (v === undefined) throw new HttpError(404, '密钥不存在');
+    const copied = await copyToClipboard(v);
+    audit.record({
+      action: 'copy',
+      component: body.component || null,
+      env: body.env || null,
+      key: body.key,
+    });
+    return { data: { ok: copied, value: copied ? undefined : v } };
+  });
+
+  /**
+   * 密钥文件的行级结构。
+   *
+   * 让用户看得见自己的文件长什么样 —— 注释还在不在、键的顺序变没变。
+   * 只回传结构，**不回传任何值**（连注释的正文都不回）。
+   */
+  route('GET', '/api/secrets/structure', async () => {
+    return { data: secrets.structure() };
+  });
+
+  route('GET', '/api/secrets', async () => {
+    const data = secrets.list();
+    // 每个密钥被哪些变量引用 —— 直接扫 .env，
+    // 因为很多组件压根没建过「连接条目」，只看条目会以为没人用。
+    const usage = new Map();
+    for (const c of store.list()) {
+      for (const env of c.envNames()) {
+        for (const v of c.readEnv(env)) {
+          const ref = secretRefOf(v.value);
+          if (!ref) continue;
+          if (!usage.has(ref)) usage.set(ref, []);
+          usage.get(ref).push({ slug: c.slug, name: c.name, env, key: v.key });
+        }
+      }
+    }
+    return {
+      data: {
+        items: Object.keys(data).sort().map((k) => ({
+          key: k,
+          masked: maskOf(),
+          places: usage.get(k) || [],
+          count: (usage.get(k) || []).length,
+        })),
+        // 文件里有、但组件里没引用的密钥，也要列出来 —— 那是「孤儿」
+        orphans: Object.keys(data).filter((k) => !usage.has(k)),
+      },
+    };
+  });
+
+  /**
