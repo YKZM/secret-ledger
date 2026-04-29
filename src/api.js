@@ -2098,3 +2098,103 @@ export function createApi(ctx) {
         next[role] = '';
         continue;
       }
+      next[role] = name;
+      const isSecret = suffix === 'PASSWORD'
+        ? !body.plainPassword
+        : looksSecret(name);
+      let stored = value;
+      if (isSecret) {
+        secretWrites.push({ ref: name, value });
+        stored = `@secret:${name}`;
+      }
+      const i = vars.findIndex((v) => v.key === name);
+      const item = { key: name, value: stored, raw: `${name}=${stored}`, secretRef: secretRefOf(stored) };
+      if (i >= 0) vars[i] = item; else vars.push(item);
+    }
+
+    if (idx >= 0) entries[idx] = next; else entries.push(next);
+
+    const { rec } = commitEnv(ctx, {
+      slug: params.slug,
+      env: params.env,
+      vars,
+      action: 'entry',
+      summary: `${old ? '改' : '加'}连接条目「${label}」`,
+      secretWrites,
+    });
+    store.setEntries(params.slug, params.env, entries);
+    audit.record({
+      action: old ? 'entry-update' : 'entry-create',
+      component: c.name,
+      env: params.env,
+      detail: label,
+    });
+    return { data: { ok: true, entry: next, version: rec.id } };
+  });
+
+  route('DELETE', '/api/components/:slug/envs/:env/entries/:label', async ({ params, body }) => {
+    const c = store.get(params.slug);
+    if (!c) throw new HttpError(404, '组件不存在');
+    const inst = c.instance(params.env);
+    const entries = [...(inst.entries || [])];
+    const target = entries.find((e) => e.label === params.label);
+    if (!target) throw new HttpError(404, '条目不存在');
+    let vars = c.readEnv(params.env);
+    if (body && body.dropVars) {
+      const names = new Set([target.host, target.port, target.user, target.password].filter(Boolean));
+      vars = vars.filter((v) => !names.has(v.key));
+      const { rec } = commitEnv(ctx, {
+        slug: params.slug,
+        env: params.env,
+        vars,
+        action: 'entry',
+        summary: `删连接条目「${target.label}」及其变量`,
+      });
+      store.setEntries(params.slug, params.env, entries.filter((e) => e.label !== target.label));
+      audit.record({ action: 'entry-delete', component: c.name, env: params.env, detail: target.label });
+      return { data: { ok: true, version: rec.id } };
+    }
+    store.setEntries(params.slug, params.env, entries.filter((e) => e.label !== target.label));
+    audit.record({ action: 'entry-delete', component: c.name, env: params.env, detail: target.label });
+    return { data: { ok: true } };
+  });
+
+  /**
+   * 密码复用检测：同一个密码值被几个地方用着。
+   * 只回传 HMAC 指纹和位置，不回传明文。
+   */
+  route('GET', '/api/secrets/reuse', async () => {
+    return { data: { groups: collectReuse(ctx) } };
+  });
+
+  // ---------------------------------------------------------- 对比
+
+  route('GET', '/api/diff', async ({ query }) => {
+    const { slug, a, b, resolve } = query;
+    const c = store.get(slug);
+    if (!c) throw new HttpError(404, '组件不存在');
+    const va = c.readEnv(a);
+    const vb = c.readEnv(b);
+    const doResolve = resolve === '1' || resolve === 'true';
+    const rows = diffVars(va, vb, doResolve, (ref) => secrets.get(ref));
+    return {
+      data: {
+        component: c.name,
+        slug: c.slug,
+        a,
+        b,
+        rows: rows.map((r) => ({
+          key: r.key,
+          a: r.isSecret ? null : r.a,
+          b: r.isSecret ? null : r.b,
+          aRef: r.a && String(r.a).startsWith('@secret:') ? r.a.slice(8) : null,
+          bRef: r.b && String(r.b).startsWith('@secret:') ? r.b.slice(8) : null,
+          inA: r.inA,
+          inB: r.inB,
+          isSecret: r.isSecret,
+          diff: r.diff,
+        })),
+        diffCount: rows.filter((r) => r.diff).length,
+      },
+    };
+  });
