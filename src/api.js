@@ -2398,3 +2398,103 @@ export function createApi(ctx) {
       component: slug,
       env,
       key,
+      detail: id,
+    });
+    return { data: { value: val }, noStore: true };
+  });
+
+  // ---------------------------------------------------------- 历史管理
+
+  route('GET', '/api/history/stats', async () => {
+    return { data: history.stats() };
+  });
+
+  route('POST', '/api/history/clear', async ({ body }) => {
+    if (body.slug && body.env) {
+      history.clear(body.slug, body.env);
+      audit.record({ action: 'clear-history', component: body.slug, env: body.env });
+    } else {
+      history.clearAll();
+      audit.record({ action: 'clear-history', detail: '全部' });
+    }
+    return { data: { ok: true } };
+  });
+
+  // ---------------------------------------------------------- 导入
+
+  route('POST', '/api/import/parse', async ({ body }) => {
+    const files = body.files || [];
+    const previews = files.map((f) => {
+      const { vars } = parseEnv(f.content);
+      const seen = new Set();
+      const dups = [];
+      for (const v of vars) {
+        if (seen.has(v.key)) dups.push(v.key);
+        seen.add(v.key);
+      }
+      return {
+        name: f.name,
+        suggestedComponent: f.name
+          .replace(/\.env(\.|$)/i, '')
+          .replace(/[-_.]?(prod|dev|test|staging|uat|pre|prod\d*)$/i, '')
+          .replace(/[-_.]+$/, '') || f.name,
+        suggestedEnv: guessEnv(f.name),
+        varCount: vars.length,
+        secretKeys: vars.filter((v) => looksSecret(v.key)).map((v) => v.key),
+        duplicateKeys: dups,
+        vars: shapeSecret(vars),
+      };
+    });
+    return { data: { previews } };
+  });
+
+  route('POST', '/api/import/commit', async ({ body }) => {
+    const items = body.items || [];
+    const created = [];
+    for (const item of items) {
+      const c = store.ensure(item.component, { type: item.type || '' });
+      const existing = c.readEnv(item.env);
+      const vars = [...existing];
+      const policy = item.secretPolicy || 'store';
+      const refMap = {};
+      const secretWrites = [];
+      for (const v of item.vars || []) {
+        const isSecret = looksSecret(v.key);
+        let value = v.value;
+        if (isSecret && policy === 'store') {
+          let ref = v.key;
+          const existingSecret = secrets.get(ref);
+          if (existingSecret !== undefined && existingSecret !== v.value) {
+            // 已有同名密钥且值不同 —— 不覆盖，另起一个名字（两个值都留着）
+            let n = 2;
+            let candidate = `${v.key}_${n}`;
+            while (secrets.get(candidate) !== undefined) {
+              n += 1;
+              candidate = `${v.key}_${n}`;
+            }
+            ref = candidate;
+          }
+          secretWrites.push({ ref, value: v.value });
+          value = `@secret:${ref}`;
+          refMap[v.key] = ref;
+        } else if (isSecret && policy === 'skip') {
+          continue;
+        }
+        const idx = vars.findIndex((x) => x.key === v.key);
+        const entry = { key: v.key, value, raw: `${v.key}=${value}`, secretRef: secretRefOf(value) };
+        if (idx >= 0) vars[idx] = entry; else vars.push(entry);
+      }
+      const { rec } = commitEnv(ctx, {
+        slug: c.slug,
+        env: item.env,
+        vars,
+        action: 'import',
+        summary: `导入 ${(item.vars || []).length} 个变量`,
+        secretWrites,
+      });
+      if (!c.envNames().includes(item.env)) {
+        store.setInstance(c.slug, item.env, { version: item.version || null });
+      }
+      audit.record({
+        action: 'import',
+        component: c.name,
