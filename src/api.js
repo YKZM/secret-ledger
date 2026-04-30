@@ -2298,3 +2298,103 @@ export function createApi(ctx) {
   });
 
   /**
+   * 给密钥改名 —— 并且**所有引用它的地方一起改**。
+   *
+   * 为什么这是个真需求：
+   *   密钥文件是**一份**，所有环境共享。
+   *   所以「换个名字」不是改一个地方，是改所有引用它的地方 ——
+   *   这正是 DESIGN 里说的「唯一真正需要跨环境搬的变更」。
+   *
+   * 顺序很重要（先加后删，中间不留悬空）：
+   *   1. 先把值写到新名字下 —— 此刻新旧并存，引用不会断
+   *   2. 再把所有 `@secret:旧名` 改成 `@secret:新名`，每个环境记一版
+   *   3. 最后删掉旧名字 —— 留着就是个「两处同值」的秘密
+   */
+  route('POST', '/api/secrets/rename', async ({ body }) => {
+    const from = String(body.from || '').trim();
+    const to = String(body.to || '').trim();
+    if (!from || !to) throw new HttpError(400, '缺少 from / to');
+    if (from === to) throw new HttpError(400, '新旧名字一样');
+    if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(to)) {
+      throw new HttpError(400, '新名字只能用字母、数字、下划线，且不能以数字开头');
+    }
+    const value = secrets.get(from);
+    if (value === undefined) throw new HttpError(404, `密钥不存在: ${from}`);
+    if (secrets.get(to) !== undefined && !body.overwrite) {
+      throw new HttpError(409, `密钥已存在: ${to}`, { key: to });
+    }
+
+    // 1. 新名字先落地
+    secrets.set(to, value);
+
+    // 2. 所有引用旧名字的地方改过来
+    const affected = [];
+    for (const c of store.list()) {
+      for (const env of c.envNames()) {
+        const vars = c.readEnv(env);
+        const hits = vars.filter((v) => secretRefOf(v.value) === from);
+        if (!hits.length) continue;
+        const next = vars.map((v) => {
+          if (secretRefOf(v.value) !== from) return v;
+          return { key: v.key, value: `@secret:${to}`, raw: `${v.key}=@secret:${to}` };
+        });
+        commitEnv(ctx, {
+          slug: c.slug,
+          env,
+          vars: next,
+          action: 'rename',
+          summary: `密钥 ${from} 改名为 ${to}`,
+        });
+        audit.record({
+          action: 'rename',
+          component: c.name,
+          env,
+          detail: `${from} → ${to}`,
+        });
+        affected.push({ slug: c.slug, name: c.name, env, keys: hits.map((v) => v.key) });
+      }
+    }
+
+    // 3. 旧名字删掉
+    secrets.delete(from);
+
+    return { data: { ok: true, from, to, affected } };
+  });
+
+  /** 预览一次改名会影响哪些地方 —— 改之前先看清楚。 */
+  route('GET', '/api/secrets/rename/preview', async ({ query }) => {
+    const from = String(query.from || '').trim();
+    if (!from) throw new HttpError(400, '缺少 from');
+    const places = [];
+    for (const c of store.list()) {
+      for (const env of c.envNames()) {
+        for (const v of c.readEnv(env)) {
+          if (secretRefOf(v.value) !== from) continue;
+          places.push({ slug: c.slug, name: c.name, env, key: v.key });
+        }
+      }
+    }
+    return {
+      data: {
+        from,
+        exists: secrets.get(from) !== undefined,
+        places,
+        count: places.length,
+      },
+    };
+  });
+
+  /**
+   * 揭示**某个历史版本**里的密钥值 —— 「上次那个密码是多少」。
+   * 明文只在这一个响应里出现，且带 no-store。
+   */
+  route('POST', '/api/secrets/history/reveal', async ({ body }) => {
+    const { slug, env, id, key } = body;
+    if (!slug || !env || !id || !key) throw new HttpError(400, '缺少参数');
+    const val = history.secretAt(slug, env, id, key);
+    if (val === undefined || val === null) throw new HttpError(404, '该版本没有这个密钥');
+    audit.record({
+      action: 'reveal-history',
+      component: slug,
+      env,
+      key,
