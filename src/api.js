@@ -2498,3 +2498,103 @@ export function createApi(ctx) {
       audit.record({
         action: 'import',
         component: c.name,
+        env: item.env,
+        detail: `${(item.vars || []).length} 个变量`,
+      });
+      created.push({ component: c.name, slug: c.slug, env: item.env, refMap, version: rec.id });
+    }
+    return { data: { created } };
+  });
+
+  // ---------------------------------------------------------- 导出
+
+  route('POST', '/api/export', async ({ body }) => {
+    const items = body.items || [];
+    const format = body.format || 'env';
+    const includeSecrets = Boolean(body.includeSecrets);
+    if (includeSecrets && items.length) {
+      audit.record({
+        action: 'export',
+        detail: `${items.length} 项 / ${format} / 含明文`,
+      });
+    }
+    const out = buildExport(ctx, items, format, includeSecrets);
+    if (body.writeTo) {
+      const target = path.resolve(body.writeTo);
+      fs.mkdirSync(path.dirname(target), { recursive: true });
+      writeAtomic(target, out.content, 0o600);
+      return { data: { ...out, written: target } };
+    }
+    return { data: out };
+  });
+
+  // ---------------------------------------------------------- 审计
+
+  route('GET', '/api/audit', async ({ query }) => {
+    return {
+      data: {
+        items: audit.list(
+          Number(query.limit) || 200,
+          { component: query.component, action: query.action },
+        ),
+      },
+    };
+  });
+
+  route('POST', '/api/audit/clear', async () => {
+    audit.clear();
+    return { data: { ok: true } };
+  });
+
+  // ---------------------------------------------------------- 版本
+
+  const versionCache = new Map();
+
+  /**
+   * 查一个镜像仓库的最新版本。缓存 1 小时。
+   * 拆出来是为了单查和批量查共用同一份逻辑和缓存。
+   */
+  async function upstreamLatest(repo) {
+    const cached = versionCache.get(repo);
+    if (cached && Date.now() - cached.at < 3600_000) return cached.data;
+    let data = { repo, latest: null, error: null, checkedAt: new Date().toISOString() };
+    try {
+      const url = `https://hub.docker.com/v2/repositories/${repo}/tags?page_size=25&ordering=last_updated`;
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 6000);
+      const res = await fetch(url, { signal: ctrl.signal });
+      clearTimeout(timer);
+      if (res.ok) {
+        const json = await res.json();
+        const tags = (json.results || [])
+          .map((t) => t.name)
+          .filter((t) => /^\d+(\.\d+)*$/.test(t));
+        tags.sort(compareVersions);
+        data.latest = tags.length ? tags[tags.length - 1] : null;
+        data.tags = tags.slice(-10).reverse();
+      } else {
+        data.error = `HTTP ${res.status}`;
+      }
+    } catch (e) {
+      data.error = e.name === 'AbortError' ? '超时' : '网络错误';
+    }
+    versionCache.set(repo, { at: Date.now(), data });
+    return data;
+  }
+
+  route('GET', '/api/versions/check', async ({ query }) => {
+    const image = String(query.image || '').trim();
+    if (!image) throw new HttpError(400, '缺少 image');
+    const repo = image.split(':')[0];
+    const data = await upstreamLatest(repo);
+    return { data };
+  });
+
+  /**
+   * 批量检查所有带镜像的实例 —— 手动触发，不在打开总览时偷偷联网。
+   * 返回每个实例「当前版本 vs 上游最新」，落后一个就标 outdated: true。
+   */
+  route('GET', '/api/versions/outdated', async () => {
+    const rows = [];
+    for (const c of store.list()) {
+      for (const env of c.envNames()) {
