@@ -2598,3 +2598,71 @@ export function createApi(ctx) {
     const rows = [];
     for (const c of store.list()) {
       for (const env of c.envNames()) {
+        const inst = c.instance(env);
+        const image = inst.image || c.image;
+        const current = inst.version;
+        if (!image || !current) continue;
+        const repo = image.split(':')[0];
+        const data = await upstreamLatest(repo);
+        rows.push({
+          slug: c.slug,
+          env,
+          image,
+          current,
+          latest: data.latest,
+          error: data.error,
+          outdated: Boolean(data.latest && compareVersions(current, data.latest) < 0),
+        });
+      }
+    }
+    return { data: { rows, checkedAt: new Date().toISOString() } };
+  });
+
+  // ---------------------------------------------------------- 调度
+
+  return async function handle(req, res, url, body) {
+    for (const r of routes) {
+      if (r.method !== req.method) continue;
+      const m = r.rx.exec(url.pathname);
+      if (!m) continue;
+      const params = {};
+      r.keys.forEach((k, i) => { params[k] = decodeURIComponent(m[i + 1]); });
+      const query = Object.fromEntries(url.searchParams.entries());
+      const result = await r.handler({ params, query, body, req });
+      return result;
+    }
+    throw new HttpError(404, '接口不存在');
+  };
+}
+
+function guessEnv(filename) {
+  const m = /[-_.](prod|production|dev|develop|test|staging|stage|uat|pre|qa)(?:\d*)?(?:\.env)?$/i
+    .exec(filename);
+  if (!m) return 'prod';
+  const raw = m[1].toLowerCase();
+  if (raw.startsWith('prod')) return 'prod';
+  if (raw.startsWith('dev')) return 'dev';
+  if (raw.startsWith('test')) return 'test';
+  if (raw.startsWith('stag') || raw.startsWith('stage')) return 'staging';
+  return raw;
+}
+
+/** 复制到系统剪贴板。返回是否成功。 */
+async function copyToClipboard(text) {
+  const { spawn } = await import('node:child_process');
+  const candidates = process.platform === 'darwin'
+    ? [['pbcopy']]
+    : [['wl-copy'], ['xclip', '-selection', 'clipboard'], ['xsel', '--clipboard', '--input']];
+  for (const cmd of candidates) {
+    const ok = await new Promise((resolve) => {
+      const child = spawn(cmd[0], cmd.slice(1), { stdio: ['pipe', 'ignore', 'ignore'] });
+      child.on('error', () => resolve(false));
+      child.on('close', (code) => resolve(code === 0));
+      child.stdin.end(text);
+    });
+    if (ok) return true;
+  }
+  return false;
+}
+
+export { HttpError, commitEnv };
