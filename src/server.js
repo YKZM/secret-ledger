@@ -98,3 +98,103 @@ export function createServer(ctx, opts = {}) {
         log('REJECT', 401, pathname, started);
         return;
       }
+    }
+
+    // ② Origin 白名单（写操作）
+    if (req.method !== 'GET' && req.method !== 'HEAD') {
+      const origin = req.headers.origin;
+      if (origin && !sameOrigin(origin, req.headers.host)) {
+        res.writeHead(403, { 'Content-Type': 'application/json; charset=utf-8' })
+          .end(JSON.stringify({ error: '来源不被允许' }));
+        log('REJECT', 403, pathname, started);
+        return;
+      }
+    }
+
+    // API
+    if (pathname.startsWith('/api/')) {
+      let body = null;
+      if (req.method !== 'GET' && req.method !== 'HEAD') {
+        try {
+          body = await readJsonBody(req);
+        } catch (e) {
+          res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' })
+            .end(JSON.stringify({ error: '请求体不是合法 JSON' }));
+          return;
+        }
+      }
+      try {
+        const result = await api(req, res, url, body);
+        const headers = { 'Content-Type': 'application/json; charset=utf-8' };
+        if (result && result.noStore) {
+          headers['Cache-Control'] = 'no-store, no-cache, must-revalidate, private';
+          headers['Pragma'] = 'no-cache';
+        }
+        headers['X-Content-Type-Options'] = 'nosniff';
+        res.writeHead(result && result.status ? result.status : 200, headers)
+          .end(JSON.stringify(result ? result.data : null));
+        log(req.method, res.statusCode, pathname, started);
+      } catch (e) {
+        const status = e instanceof HttpError ? e.status : 500;
+        if (status >= 500) console.error('[mw] 服务端错误:', e.message);
+        const payload = { error: e.message || '服务器内部错误' };
+        if (e instanceof HttpError && e.details) payload.details = e.details;
+        res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' })
+          .end(JSON.stringify(payload));
+        log(req.method, status, pathname, started);
+      }
+      return;
+    }
+
+    // 静态文件
+    serveStatic(publicDir, pathname, res, () => log(req.method, res.statusCode, pathname, started));
+  });
+
+  function log(method, status, pathname, started) {
+    // 只记 method / path / status —— 绝不记 query、body、响应体
+    const ms = Date.now() - started;
+    console.log(`  ${String(status).padEnd(3)} ${method.padEnd(6)} ${pathname}  ${ms}ms`);
+  }
+
+  return { server, token: useAuth ? token : null, tokenFile };
+}
+
+function parseCookie(str) {
+  const out = {};
+  for (const part of str.split(';')) {
+    const idx = part.indexOf('=');
+    if (idx > 0) out[part.slice(0, idx).trim()] = part.slice(idx + 1).trim();
+  }
+  return out;
+}
+
+function readJsonBody(req) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    let size = 0;
+    req.on('data', (c) => {
+      size += c.length;
+      if (size > 32 * 1024 * 1024) {
+        reject(new Error('请求体过大'));
+        req.destroy();
+        return;
+      }
+      chunks.push(c);
+    });
+    req.on('end', () => {
+      const text = Buffer.concat(chunks).toString('utf8');
+      if (!text.trim()) { resolve({}); return; }
+      try { resolve(JSON.parse(text)); } catch (e) { reject(e); }
+    });
+    req.on('error', reject);
+  });
+}
+
+function serveStatic(publicDir, pathname, res, done) {
+  let rel = pathname === '/' ? '/index.html' : pathname;
+  rel = rel.replace(/\.\.+/g, '');
+  const file = path.join(publicDir, rel);
+  if (!file.startsWith(publicDir)) {
+    res.writeHead(403).end('forbidden');
+    done();
+    return;
