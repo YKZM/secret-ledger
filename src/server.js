@@ -198,3 +198,42 @@ function serveStatic(publicDir, pathname, res, done) {
     res.writeHead(403).end('forbidden');
     done();
     return;
+  }
+  fs.readFile(file, (err, data) => {
+    if (err) {
+      // SPA 回退
+      fs.readFile(path.join(publicDir, 'index.html'), (e2, html) => {
+        if (e2) {
+          res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' })
+            .end('页面不存在');
+        } else {
+          res.writeHead(200, { 'Content-Type': MIME['.html'] }).end(html);
+        }
+        done();
+      });
+      return;
+    }
+    const type = MIME[path.extname(file)] || 'application/octet-stream';
+    res.writeHead(200, { 'Content-Type': type, 'Cache-Control': 'no-cache' }).end(data);
+    done();
+  });
+}
+
+/** 监听端口，占用则向上顺延。 */
+export function listen(server, port, host = '127.0.0.1', max = 8899) {
+  return new Promise((resolve, reject) => {
+    let current = port;
+    const attempt = () => {
+      server.once('error', (err) => {
+        if (err.code === 'EADDRINUSE' && current < max) {
+          current += 1;
+          attempt();
+        } else {
+          reject(err);
+        }
+      });
+      server.listen(current, host, () => resolve({ port: current, host }));
+    };
+    attempt();
+  });
+}
