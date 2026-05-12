@@ -198,3 +198,103 @@ commands.get = (args, ctx) => {
     console.log(res.status === 0 ? '已复制到剪贴板。' : value);
   } else {
     console.log(value);
+  }
+};
+
+commands.diff = (args, ctx) => {
+  const c = ctx.store.findByName(args._[0]);
+  if (!c) { console.error(`找不到组件: ${args._[0]}`); process.exitCode = 1; return; }
+  const [a, b] = args._.slice(1);
+  const rows = diffVars(c.readEnv(a), c.readEnv(b));
+  console.log(`\n${c.name}: ${a} vs ${b}\n`);
+  console.log('  ' + '变量'.padEnd(34) + a.padEnd(20) + b);
+  console.log('  ' + '-'.repeat(70));
+  let n = 0;
+  for (const r of rows) {
+    if (!r.diff) continue;
+    n++;
+    const sa = r.a === null ? '—' : (secretRefOf(r.a) ? mask() : r.a);
+    const sb = r.b === null ? '—' : (secretRefOf(r.b) ? mask() : r.b);
+    console.log('  ' + r.key.padEnd(34) + String(sa).padEnd(20) + sb);
+  }
+  console.log(n ? `\n共 ${n} 处差异` : '\n完全一致');
+};
+
+/**
+ * 凭据台账：一行一条连接（地址 / 用户 / 密码状态）。
+ */
+commands.creds = (args, ctx) => {
+  const rows = [];
+  for (const c of ctx.store.list()) {
+    for (const env of c.envNames()) {
+      const vars = new Map(c.readEnv(env).map((v) => [v.key, v]));
+      const pick = (name) => {
+        if (!name) return { value: '—', isSecret: false };
+        const v = vars.get(name);
+        if (!v) return { value: '缺变量', isSecret: false };
+        const ref = secretRefOf(v.value);
+        return ref ? { value: mask(), isSecret: true } : { value: v.value, isSecret: false };
+      };
+      for (const e of c.instance(env).entries || []) {
+        rows.push({
+          comp: c.name, env, label: e.label,
+          addr: `${pick(e.host).value}:${pick(e.port).value}`,
+          user: pick(e.user).value,
+          pwd: pick(e.password),
+        });
+      }
+    }
+  }
+  if (!rows.length) { console.log('还没有记录任何连接。'); return; }
+  console.log('\n' + pad('组件', 16) + pad('环境', 9) + pad('条目', 12)
+    + pad('地址', 24) + pad('用户', 14) + '密码');
+  console.log('-'.repeat(80));
+  for (const r of rows) {
+    console.log(pad(r.comp, 16) + pad(r.env, 9) + pad(r.label, 12)
+      + pad(r.addr, 24) + pad(r.user, 14) + r.pwd.value);
+  }
+  console.log(`\n共 ${rows.length} 条连接`);
+};
+
+/**
+ * 变更历史：这个（组件 × 环境）的每一版。
+ */
+commands.history = (args, ctx) => {
+  const c = ctx.store.findByName(args._[0]);
+  if (!c) { console.error(`找不到组件: ${args._[0]}`); process.exitCode = 1; return; }
+  const env = args.flags.env || defaultEnv(ctx, c);
+  const versions = ctx.history.list(c.slug, env);
+  if (!versions.length) { console.log(`${c.name}/${env} 还没有历史记录。`); return; }
+  console.log(`\n${c.name} / ${env}\n`);
+  for (const v of versions) {
+    const d = [];
+    if (v.added) d.push(`+${v.added}`);
+    if (v.removed) d.push(`-${v.removed}`);
+    if (v.changed) d.push(`~${v.changed}`);
+    const when = (v.at || '').slice(5, 16).replace('T', ' ');
+    console.log('  ' + pad(v.id, 5) + pad(when, 18) + pad(v.summary || v.action, 26)
+      + d.join(' ') + (v.secretChanged ? '  🔑' : ''));
+  }
+  console.log(`\n共 ${versions.length} 版`);
+  if (args.flags.show) {
+    const v = ctx.history.resolveAt(c.slug, env, args.flags.show);
+    if (!v) { console.error(`没有版本 ${args.flags.show}`); process.exitCode = 1; return; }
+    console.log(`\n--- ${args.flags.show} ---\n`);
+    for (const item of v) {
+      // 历史里的密钥存的是「当时那一刻的值」，解算出来才是真正的旧密码。
+      const shown = item.secretRef
+        ? (args.flags.reveal ? item.value : mask())
+        : item.value;
+      console.log('  ' + pad(item.key, 34) + shown);
+    }
+    if (v.some((i) => i.secretRef) && !args.flags.reveal) {
+      console.log('\n（密钥已脱敏，加 --reveal 显示明文）');
+    }
+  }
+};
+
+/**
+ * 跨环境增量补丁：把源环境的某次变更搬到目标环境。
+ *
+ * 默认只预览；要真写回去加 --apply。
+ */
