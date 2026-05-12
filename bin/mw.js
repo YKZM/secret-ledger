@@ -298,3 +298,103 @@ commands.history = (args, ctx) => {
  *
  * 默认只预览；要真写回去加 --apply。
  */
+commands.patch = (args, ctx) => {
+  const c = ctx.store.findByName(args._[0]);
+  if (!c) { console.error(`找不到组件: ${args._[0]}`); process.exitCode = 1; return; }
+  const sourceEnv = args.flags['from-env'] || args.flags.source || defaultEnv(ctx, c);
+  const targetEnv = args.flags['to-env'] || args.flags.target;
+  if (!targetEnv) { console.error('用法: mw patch <组件> --to-env <目标环境> [--from v1 --to v3 --apply]'); process.exitCode = 1; return; }
+
+  const versions = ctx.history.list(c.slug, sourceEnv);
+  if (!versions.length) { console.log(`${c.name}/${sourceEnv} 还没有历史版本。`); return; }
+  const to = args.flags.to ? versions.find((v) => v.id === args.flags.to) : versions[0];
+  if (!to) { console.error(`没有版本 ${args.flags.to}`); process.exitCode = 1; return; }
+  let from = null;
+  if (args.flags.from) {
+    from = versions.find((v) => v.id === args.flags.from);
+    if (!from) { console.error(`没有版本 ${args.flags.from}`); process.exitCode = 1; return; }
+  } else {
+    const pos = versions.findIndex((v) => v.id === to.id);
+    from = pos >= 0 && pos + 1 < versions.length ? versions[pos + 1] : null;
+  }
+
+  const baseVars = from ? ctx.history.read(c.slug, sourceEnv, from.id).vars : [];
+  const theirsVars = ctx.history.read(c.slug, sourceEnv, to.id).vars;
+  const target = ctx.store.get(c.slug);
+  const oursVars = target.readEnv(targetEnv);
+
+  const { changes, stats } = computePatch({ baseVars, theirsVars, oursVars });
+  console.log(`\n${c.name}: ${sourceEnv} ${from ? from.id : '空'} → ${to.id}  ⇒  ${targetEnv}\n`);
+  if (!changes.length) { console.log('这个区间没有改动。'); return; }
+
+  const width = Math.max(...changes.map((x) => x.key.length));
+  for (const ch of changes) {
+    const mark = ch.status === 'clean' ? ' ' : ch.status === 'conflict' ? '!' : '=';
+    const theirs = ch.op === 'delete' ? '(删除)' : (ch.theirs.ref ? `@secret:${ch.theirs.ref}` : ch.theirs.value);
+    console.log(`  ${mark} ${ch.key.padEnd(width)}  ${ch.status.padEnd(9)} ${theirs}`);
+    if (ch.status === 'conflict') {
+      console.log(`      ${' '.repeat(width)}  冲突：${ch.reason}`);
+    }
+    if (ch.warn) console.log(`      ${' '.repeat(width)}  ⚠ ${ch.warn}`);
+  }
+  console.log(`\n共 ${stats.total} 项：可直接应用 ${stats.clean}，冲突 ${stats.conflict}，已相同 ${stats.noop}`);
+  if (stats.conflict) {
+    console.log('冲突必须逐条决定：--resolve KEY=theirs|ours|skip');
+  }
+
+  if (!args.flags.apply) {
+    console.log('\n（只是预览，加 --apply 才会写回去）');
+    return;
+  }
+  if (stats.conflict && !args.flags.resolve) {
+    console.error('\n还有冲突没决定，先用 --resolve 指定处置方式');
+    process.exitCode = 1;
+    return;
+  }
+
+  const resolutions = {};
+  for (const r of String(args.flags.resolve || '').split(',').filter(Boolean)) {
+    const [k, v] = r.split('=');
+    if (k && v) resolutions[k.trim()] = v.trim();
+  }
+  const { vars, applied, skipped } = applyPatch({ oursVars, changes, resolutions });
+  const { rec } = commitEnv(ctx, {
+    slug: c.slug,
+    env: targetEnv,
+    vars,
+    action: 'patch',
+    summary: `从 ${c.slug}/${sourceEnv} ${from ? from.id : '空'}→${to.id} 打补丁`,
+  });
+  console.log(`\n已应用 ${applied.length} 项，跳过 ${skipped.length} 项 → ${targetEnv} 记为 ${rec.id}`);
+};
+
+/**
+ * 搜索：既能搜变量名，也能说人话。
+ *   mw search REDIS_HOST          → 精确的变量名
+ *   mw search 所有 prod 的密码     → 按意图找
+ */
+commands.search = (args, ctx) => {
+  const q = args._.join(' ');
+  if (!q) { console.error('用法: mw search <关键词>'); process.exitCode = 1; return; }
+  const { comps } = buildRows(ctx);
+  const items = [];
+  for (const c of comps) {
+    for (const env of c.envNames()) {
+      for (const v of c.readEnv(env)) {
+        const ref = secretRefOf(v.value);
+        items.push({
+          key: v.key,
+          component: c.name,
+          slug: c.slug,
+          env,
+          type: c.type || '',
+          tags: c.tags || [],
+          value: ref ? null : v.value,
+          secretRef: ref,
+          isSecret: Boolean(ref),
+          role: roleOfKey(v.key),
+        });
+      }
+    }
+  }
+  const query = parseQuery(q, {
