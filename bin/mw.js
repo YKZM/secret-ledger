@@ -498,3 +498,103 @@ commands.timeline = (args, ctx) => {
 
   let events = tl.events;
   if (filter) {
+    events = events.filter((e) =>
+      e.name.toLowerCase().includes(filter) ||
+      e.slug.toLowerCase().includes(filter) ||
+      e.env.toLowerCase().includes(filter));
+  }
+  if (cutoff) events = events.filter((e) => Date.parse(e.at) >= cutoff);
+
+  if (!events.length) {
+    console.log('这段时间没有改动记录。');
+    return;
+  }
+
+  console.log(`\n共 ${events.length} 次改动` +
+    (filter ? `（过滤: ${filter}）` : '') + '\n');
+  for (const e of events.slice().reverse()) {
+    const when = String(e.at).slice(0, 16).replace('T', ' ');
+    const diff = [
+      e.added ? `+${e.added}` : '',
+      e.removed ? `-${e.removed}` : '',
+      e.changed ? `~${e.changed}` : '',
+      e.secretChanged ? '🔑' : '',
+    ].filter(Boolean).join(' ');
+    console.log('  ' + pad(when, 17) + '  ' + pad(`${e.name}/${e.env}`, 22) +
+      pad(e.id, 5) + pad(e.summary || e.action, 24) + diff);
+  }
+  console.log('');
+};
+
+/**
+ * 拓扑 —— 谁连着谁。
+ *
+ * 命令行上没有图形，所以这里用**缩进树**表示层次：
+ * 上游（被依赖的）在左边，消费方在右边缩进。
+ */
+commands.topo = (args, ctx) => {
+  const t = buildTopology(ctx);
+  const filter = (args._[0] || '').toLowerCase();
+
+  console.log('\n依赖关系（左边是被依赖的）\n');
+  if (!t.compEdges.length) {
+    console.log('  没有发现依赖关系 —— 仓库里都是裸地址，没有连接串。');
+    console.log('');
+    return;
+  }
+
+  const byTo = new Map();
+  for (const e of t.compEdges) {
+    if (!byTo.has(e.to)) byTo.set(e.to, []);
+    byTo.get(e.to).push(e);
+  }
+  // 根 = **没人依赖它**的那些（最上游）；往下走的是「谁依赖它」
+  const consumed = new Set(t.compEdges.map((e) => e.from));
+  const roots = t.components.filter((c) => !consumed.has(c.slug));
+  const printed = new Set();
+  const walk = (c, depth, path) => {
+    // 用**路径**去重，不是用 slug —— app-gateway 既依赖 MySQL 又依赖 Redis，
+    // 它该在两个分支下各出现一次
+    const key = path.join('>');
+    if (printed.has(key)) return;
+    printed.add(key);
+    // 谁依赖了 c
+    const consumers = t.compEdges.filter((e) => e.to === c.slug);
+    const kinds = consumers.length
+      ? [...new Set(consumers.flatMap((e) => Object.keys(e.kinds)))]
+        .map((k) => TOPO_KIND_CN[k] || k).join('、')
+      : '';
+    console.log('  ' + '  '.repeat(depth) + (depth ? '└ ' : '') +
+      pad(c.name, 18) + (kinds ? `  被谁连：${kinds}` : ''));
+    for (const e of consumers) {
+      const target = t.components.find((x) => x.slug === e.from);
+      if (target) walk(target, depth + 1, [...path, target.slug]);
+    }
+  };
+  for (const r of roots.sort((a, b) => a.layer - b.layer)) walk(r, 0, [r.slug]);
+
+  if (t.warnings.length) {
+    console.log('\n⚠ 密钥明文写进了连接串');
+    for (const w of t.warnings) {
+      console.log(`  ${w.name}/${w.env} 的 ${w.key} 里带着 ${w.providerName} 的 ${w.secretRef}`);
+    }
+    console.log('');
+  }
+  if (t.ambiguous.length) {
+    console.log(`\n${t.ambiguous.length} 处说不好指向谁（同一个地址好几个组件都在用）：`);
+    for (const a of t.ambiguous.slice(0, 5)) {
+      console.log(`  ${a.consumer.slug}/${a.consumer.env} 的 ${a.consumer.key} → ${a.host}` +
+        `（候选：${[...new Set(a.candidates.map((c) => c.name))].join('、')}）`);
+    }
+    console.log('');
+  }
+};
+
+/**
+ * 密钥世系 —— 一个密钥名的家谱。
+ *
+ * 改名是跨文件的手术，做完很容易忘了「新名字是从哪个旧名字来的」。
+ * 这里把那条链摆出来，顺带指出哪些旧名字还悬着。
+ */
+commands.lineage = (args, ctx) => {
+  const name = args._[0] || null;
