@@ -398,3 +398,103 @@ commands.search = (args, ctx) => {
     }
   }
   const query = parseQuery(q, {
+    envs: [...new Set(comps.flatMap((c) => c.envNames()))],
+    types: [...new Set(comps.map((c) => c.type).filter(Boolean))],
+    tags: [...new Set(comps.flatMap((c) => c.tags || []))],
+  });
+  const hits = applyQuery({ query, items });
+  if (!hits.length) {
+    console.log(`没有匹配 “${q}” 的内容。`);
+    return;
+  }
+  console.log(`\n理解成：${describeQuery(query)} —— 命中 ${hits.length} 项\n`);
+  const width = Math.max(...hits.map((h) => h.key.length));
+  for (const h of hits.slice(0, 60)) {
+    const shown = h.isSecret ? mask() : h.value;
+    console.log('  ' + pad(h.key, width) + '  ' + pad(`${h.component}/${h.env}`, 24) + shown);
+  }
+  if (hits.length > 60) console.log(`\n… 还有 ${hits.length - 60} 项`);
+};
+
+/**
+ * 时间轴：所有组件、所有环境的改动，按时间摊成一条线。
+ *
+ *   mw timeline            看全部
+ *   mw timeline redis      只看一个组件
+ *   mw timeline --since 7d 只看最近 7 天
+ */
+/**
+ * 给密钥改名 —— 所有引用它的地方一起改。
+ *
+ *   mw rename-secret REDIS_PASSWORD REDIS_PASSWORD_2
+ *   mw rename-secret REDIS_PASSWORD REDIS_PASSWORD_2 --dry-run
+ */
+commands['rename-secret'] = (args, ctx) => {
+  const from = args._[0];
+  const to = args._[1];
+  if (!from || !to) {
+    console.error('用法: mw rename-secret <旧名字> <新名字> [--dry-run]');
+    process.exitCode = 1;
+    return;
+  }
+  // 先看影响面
+  const places = [];
+  for (const c of ctx.store.list()) {
+    for (const env of c.envNames()) {
+      for (const v of c.readEnv(env)) {
+        if (secretRefOf(v.value) === from) {
+          places.push({ name: c.name, env, key: v.key });
+        }
+      }
+    }
+  }
+  if (!places.length) {
+    console.log(`没有任何地方引用 ${from}。`);
+    return;
+  }
+  console.log(`\n${from} 被 ${places.length} 个地方引用：`);
+  for (const p of places) {
+    console.log('  ' + pad(`${p.name}/${p.env}`, 26) + p.key);
+  }
+  if (args.flags['dry-run']) {
+    console.log('\n（--dry-run，没动任何东西）\n');
+    return;
+  }
+  const value = ctx.secrets.get(from);
+  if (value === undefined) {
+    console.error(`密钥不存在: ${from}`);
+    process.exitCode = 1;
+    return;
+  }
+  if (ctx.secrets.get(to) !== undefined) {
+    console.error(`密钥已存在: ${to}（换个名字，或者先处理掉旧的）`);
+    process.exitCode = 1;
+    return;
+  }
+  ctx.secrets.set(to, value);
+  for (const c of ctx.store.list()) {
+    for (const env of c.envNames()) {
+      const vars = c.readEnv(env);
+      if (!vars.some((v) => secretRefOf(v.value) === from)) continue;
+      const next = vars.map((v) => (secretRefOf(v.value) === from
+        ? { key: v.key, value: `@secret:${to}` }
+        : v));
+      commitEnv(ctx, {
+        slug: c.slug, env, vars: next, action: 'rename',
+        summary: `密钥 ${from} 改名为 ${to}`,
+      });
+    }
+  }
+  ctx.secrets.delete(from);
+  console.log(`\n改好了：${from} → ${to}（${places.length} 个引用一并更新）\n`);
+};
+
+commands.timeline = (args, ctx) => {
+  const tl = buildTimeline(ctx);
+  const filter = (args._[0] || '').toLowerCase();
+  const since = args.flags.since ? String(args.flags.since) : '';
+  const days = since ? parseInt(since.replace(/[^\d]/g, ''), 10) : 0;
+  const cutoff = days ? Date.now() - days * 86400000 : 0;
+
+  let events = tl.events;
+  if (filter) {
