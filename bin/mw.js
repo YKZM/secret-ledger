@@ -698,3 +698,103 @@ commands.check = (args, ctx) => {
   }
   console.log(problems ? `\n发现 ${problems} 个问题` : '一切正常。');
   if (problems) process.exitCode = 1;
+};
+
+commands.render = (args, ctx) => {
+  const c = ctx.store.findByName(args._[0]);
+  if (!c) { console.error(`找不到组件: ${args._[0]}`); process.exitCode = 1; return; }
+  const envs = args._[1] ? [args._[1]] : c.envNames();
+  const outDir = args.flags.out || process.cwd();
+  for (const env of envs) {
+    const vars = c.readEnv(env).map((v) => {
+      const ref = secretRefOf(v.value);
+      if (!ref) return { key: v.key, value: v.value };
+      const real = args.flags.secrets ? ctx.secrets.get(ref) : undefined;
+      return { key: v.key, value: real !== undefined ? real : `@secret:${ref}` };
+    });
+    const content = dumpEnv(vars);
+    if (args.flags.stdout) {
+      console.log(content);
+    } else {
+      const file = path.join(outDir, `${c.slug}.${env}.env`);
+      fs.writeFileSync(file, content, { mode: 0o600 });
+      console.log(`已写出 ${file}`);
+    }
+  }
+};
+
+commands.import = async (args, ctx) => {
+  const files = args._;
+  if (!files.length) { console.error('用法: mw import <file...>'); process.exitCode = 1; return; }
+  const { parseEnv } = await import('../src/env.js');
+  for (const file of files) {
+    const name = path.basename(file);
+    const content = fs.readFileSync(file, 'utf8');
+    const { vars } = parseEnv(content);
+    const compName = args.flags.component ||
+      name.replace(/\.env(\.|$)/i, '').replace(/[-_.]?(prod|dev|test|staging)$/i, '') || name;
+    const env = args.flags.env || 'prod';
+    // 文件名推出来的名字，多半和已有组件对不上。
+    // 完全一样就复用；对不上但**只有一个**组件以它开头，也认（redis.env → 「redis 主库」）；
+    // 再不然就老老实实新建一个 —— 绝不把配置写进一个你没提过的组件。
+    const exact = ctx.store.list().find((x) =>
+      x.name.toLowerCase() === compName.toLowerCase() ||
+      x.slug.toLowerCase() === compName.toLowerCase());
+    const fuzzy = exact ? null : ctx.store.findFuzzy(compName);
+    const c = fuzzy || ctx.store.ensure(compName);
+    if (fuzzy) console.log(`↻ "${compName}" 近似命中已有组件《${fuzzy.name}》，导入到它里面`);
+    const existing = c.readEnv(env);
+    const merged = [...existing];
+    const secretWrites = [];
+    for (const v of vars) {
+      const idx = merged.findIndex((x) => x.key === v.key);
+      let value = v.value;
+      if (looksSecret(v.key) && args.flags.secrets) {
+        const ref = v.key;
+        secretWrites.push({ ref, value });
+        value = `@secret:${ref}`;
+      }
+      const entry = { key: v.key, value, raw: '', secretRef: secretRefOf(value) };
+      if (idx >= 0) merged[idx] = entry; else merged.push(entry);
+    }
+    commitEnv(ctx, {
+      slug: c.slug,
+      env,
+      vars: merged,
+      action: 'import',
+      summary: `命令行导入 ${name}`,
+      secretWrites,
+    });
+    console.log(`已导入 ${name} → ${c.name}/${env}（${vars.length} 个变量）`);
+  }
+};
+
+/**
+ * 示例数据。
+ *
+ * 铺在**另一个目录**里 —— 真实清单一个字节都不碰。
+ * 想试用：`mw demo` 然后 `mw ui --root .mw/demo`。
+ */
+commands.demo = (args, ctx) => {
+  // 注意：这里用 --dir，不是全局的 --root。
+  // --root 是「真实清单在哪」，demo 得另开一个地方，不能混。
+  const demoRoot = args.flags.dir
+    ? path.resolve(String(args.flags.dir))
+    : path.join(ctx.root, '.mw', 'demo');
+  if (args.flags.clear) {
+    const removed = clearDemo(demoRoot);
+    console.log(`已清掉示例数据：${removed.length ? removed.join('、') : '（本来就没有）'}`);
+    console.log(`目录：${demoRoot}`);
+    return;
+  }
+  const res = seedDemo(demoRoot);
+  console.log('已铺好一份示例清单：');
+  console.log(`  组件：${res.components.join('、')}`);
+  console.log(`  密钥：${res.secrets.join('、')}（都是假的）`);
+  console.log('');
+  console.log(`  试用：  mw ui --root ${res.root}`);
+  console.log(`  清理：  mw demo --clear --dir ${res.root}`);
+  console.log('');
+  console.log('你的真实清单在另一个目录，没动过。');
+};
+
