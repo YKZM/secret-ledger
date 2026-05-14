@@ -598,3 +598,103 @@ commands.topo = (args, ctx) => {
  */
 commands.lineage = (args, ctx) => {
   const name = args._[0] || null;
+  const d = buildLineage(ctx, name);
+  if (!d.lineages.length) {
+    console.log('\n没有改名记录 —— 密钥世系是改名的历史，没有改名就没有世系。\n');
+    return;
+  }
+  console.log('\n密钥世系\n');
+  for (const l of d.lineages) {
+    const chain = [...l.ancestors.map((a) => a.name), l.name, ...l.descendants.map((x) => x.name)];
+    const flag = l.dangling ? '  ← 旧名还悬着' : l.alive ? '' : '  （已不用）';
+    console.log('  ' + chain.join(' → ') + flag);
+    const places = l.current.places || [];
+    if (places.length) {
+      console.log('    现在用在：' + places.map((p) => `${p.name}/${p.env}`).join('、'));
+    }
+  }
+  console.log('');
+};
+
+/**
+ * 落差矩阵 —— 环境两两之间的差距。
+ *
+ * 命令行上没有图形，所以这里按落差从大到小列出来。
+ */
+commands.drift = (args, ctx) => {
+  const d = buildDriftMatrix(ctx);
+  if (d.envs.length < 2) {
+    console.log('\n只有一个环境，落差无从谈起。\n');
+    return;
+  }
+  console.log('\n环境落差（从大到小）\n');
+  for (const p of d.pairs) {
+    const bar = '█'.repeat(Math.min(30, p.drop)) || '';
+    console.log('  ' + pad(`${p.a} ↔ ${p.b}`, 22) + pad(`${p.drop} 个键不一样`, 18) +
+      pad(`值不同 ${p.changed}`, 14) + bar);
+  }
+  if (d.baselineEnv) {
+    console.log(`\n跟基线 ${d.baselineEnv} 比：`);
+    for (const e of d.envs) {
+      if (e === d.baselineEnv) continue;
+      const v = d.vsBaseline[e] || { drop: 0, changed: 0 };
+      console.log('  ' + pad(`${d.baselineEnv} ↔ ${e}`, 22) + pad(`${v.drop} 个键不一样`, 18) +
+        pad(`值不同 ${v.changed}`, 14));
+    }
+  }
+  console.log('');
+};
+
+/**
+ * 密钥影响面：改一个密钥，会波及哪些地方。
+ *
+ * 正常引用（`@secret:REF`）会自动跟着变 ——
+ * 但**抄进连接串的密码**不会，而且没人会提醒你。
+ */
+commands.impact = (args, ctx) => {
+  const ref = args._[0] || null;
+  const d = ref ? analyzeSecret(ctx, ref) : analyzeAllSecrets(ctx);
+  const list = ref ? [d] : d.secrets;
+  const stale = list.filter((s) => s.embeddedOld.length);
+  const frag = list.filter((s) => s.embeddedNow.length && !s.embeddedOld.length);
+
+  if (!stale.length && !frag.length) {
+    console.log('\n没有发现问题 —— 所有密码都是正常引用，改了会自动跟着变。\n');
+    return;
+  }
+  console.log('');
+  for (const s of stale) {
+    console.log(`⚠ ${s.ref} 的旧密码还被人抄在这些地方（密钥已轮换，它们连不上了）：`);
+    for (const p of s.embeddedOld) {
+      console.log(`    ${p.name}/${p.env}  ${p.key}`);
+    }
+    console.log('');
+  }
+  for (const s of frag) {
+    console.log(`· ${s.ref} 的密码被抄进了这些值里（现在能用，但密钥轮换时不会跟着变）：`);
+    for (const p of s.embeddedNow) {
+      console.log(`    ${p.name}/${p.env}  ${p.key}`);
+    }
+    console.log('');
+  }
+};
+
+commands.check = (args, ctx) => {
+  let problems = 0;
+  for (const c of ctx.store.list()) {
+    if (!c.envNames().length) {
+      console.log(`  [!] ${c.name} 没有环境变量文件`);
+      problems++;
+    }
+    for (const env of c.envNames()) {
+      for (const v of c.readEnv(env)) {
+        const ref = secretRefOf(v.value);
+        if (ref && ctx.secrets.get(ref) === undefined) {
+          console.log(`  [!] ${c.name}/{${env}} 的 ${v.key} 指向的密钥 ${ref} 不存在`);
+          problems++;
+        }
+      }
+    }
+  }
+  console.log(problems ? `\n发现 ${problems} 个问题` : '一切正常。');
+  if (problems) process.exitCode = 1;
