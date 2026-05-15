@@ -898,3 +898,9 @@ async function main() {
   const root = findRoot(args.flags.root);
   const ctx = makeCtx(root);
   await fn(args, ctx);
+}
+
+main().catch((e) => {
+  console.error('错误:', e.message);
+  process.exitCode = 1;
+});
