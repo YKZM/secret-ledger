@@ -798,3 +798,103 @@ commands.demo = (args, ctx) => {
   console.log('你的真实清单在另一个目录，没动过。');
 };
 
+// ---------------------------------------------------------------- 工具
+
+/**
+ * 组件没指定环境时的默认环境。
+ * 用基线环境（默认 prod），而不是字母序第一个 —— 否则 redis 会落到 dev 上。
+ */
+function defaultEnv(ctx, c) {
+  const envs = c.envNames();
+  if (!envs.length) return null;
+  const baseline = ctx.config.baselineEnv;
+  return envs.includes(baseline) ? baseline : envs[0];
+}
+
+function dispWidth(s) {
+  let w = 0;
+  for (const ch of String(s)) w += /[⺀-鿿＀-￯]/.test(ch) ? 2 : 1;
+  return w;
+}
+
+/** 边的种类 —— 命令行版的中文名（跟前端保持一致）。 */
+const TOPO_KIND_CN = {
+  host: '地址', port: '端口', user: '用户名', db: '库名', credential: '凭据',
+};
+
+function pad(s, w) {
+  const str = String(s);
+  return str + ' '.repeat(Math.max(0, w - dispWidth(str)));
+}
+
+function openBrowser(url) {
+  if (process.env.SSH_CONNECTION || process.env.SSH_TTY) return;
+  let cmd = null;
+  if (process.platform === 'darwin') cmd = ['open', url];
+  else if (process.env.DISPLAY || process.env.WAYLAND_DISPLAY) {
+    cmd = ['xdg-open', url];
+  }
+  if (!cmd) return;
+  try {
+    const child = spawn(cmd[0], cmd.slice(1), { stdio: 'ignore', detached: true });
+    child.unref();
+  } catch { /* 忽略 */ }
+}
+
+// ---------------------------------------------------------------- 入口
+
+const HELP = `
+mw —— 中间件清单 / 环境变量 / 密钥 管理工具
+
+用法:
+  mw ui [选项]              启动本地 Web 界面（推荐）
+  mw init                   初始化存储目录
+  mw list                   列出所有组件与环境
+  mw show <组件> [环境]     查看变量（--reveal 显示密钥明文）
+  mw get <组件> <环境> <变量>  取一个值（--copy 复制到剪贴板）
+  mw diff <组件> <A> <B>    对比两个环境
+  mw creds                 凭据台账（所有连接：地址 / 用户 / 密码状态）
+  mw history <组件>        变更历史（--env 环境 --show 版本号 看某一版）
+  mw patch <组件> --to-env <环境>
+                         跨环境增量补丁（--from v1 --to v3 --apply --resolve KEY=theirs）
+  mw search <关键词>        搜索（支持「所有 prod 的密码」这种说法）
+  mw timeline [组件]       全局改动时间线（--since 7d 只看最近）
+  mw topo                  拓扑：谁连着谁（依赖关系 + 密钥外泄警告）
+  mw lineage [密钥名]      密钥世系：这个名字是从哪儿来的
+  mw drift                  落差矩阵：环境两两之间差多远
+  mw impact [密钥名]        密钥影响面：改这个密码会波及哪些地方
+  mw rename-secret <旧> <新>
+                         给密钥改名，所有引用它的地方一起改（--dry-run 先看影响）
+  mw check                  一致性检查（悬空密钥引用等）
+  mw render <组件> [环境]   渲染 .env（--out 目录 --secrets 含明文 --stdout）
+  mw import <文件...>       导入 .env（--component 名称 --env 环境 --secrets 存到密钥文件）
+  mw demo                   铺一份示例清单（--dir 位置 --clear 清掉）
+                         试用：mw ui --root .mw/demo
+
+全局选项:
+  --root <目录>             指定存储根目录（默认向上查找 mw.yaml）
+
+ui 选项:
+  --port <端口>             默认 8787，被占用时自动顺延
+  --host <地址>             默认 127.0.0.1；远程请用 SSH 隧道
+  --no-browser              不自动打开浏览器
+  --no-auth                 关闭 token 校验（仅限本机调试）
+`;
+
+async function main() {
+  const args = parseArgs(process.argv.slice(2));
+  const cmd = args._.shift();
+  if (!cmd || cmd === 'help' || args.flags.help) {
+    console.log(HELP);
+    return;
+  }
+  const fn = commands[cmd];
+  if (!fn) {
+    console.error(`未知命令: ${cmd}`);
+    console.log(HELP);
+    process.exitCode = 1;
+    return;
+  }
+  const root = findRoot(args.flags.root);
+  const ctx = makeCtx(root);
+  await fn(args, ctx);
