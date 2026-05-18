@@ -98,3 +98,103 @@ await test('解析嵌套映射 / 列表 / 标量', () => {
 await test('引号内保留 # 与冒号', () => {
   const o = parseYaml('a: "x # y"\nb: "p:q"');
   assert.equal(o.a, 'x # y');
+  assert.equal(o.b, 'p:q');
+});
+
+await test('行尾注释被剥离', () => {
+  const o = parseYaml('a: 1  # 注释\nb: 2');
+  assert.equal(o.a, 1);
+  assert.equal(o.b, 2);
+});
+
+await test('块标量保留换行', () => {
+  const o = parseYaml('notes: |\n  第一行\n  第二行\n');
+  assert.equal(o.notes, '第一行\n第二行\n');
+});
+
+await test('round-trip 幂等', () => {
+  const o = {
+    v: 1, name: 'redis', tags: ['核心'], instances: { prod: { version: '7.2.5' } },
+    notes: 'a\nb\n', flag: true, empty: null, list: [{ a: 1, b: 'x' }],
+  };
+  assert.deepEqual(parseYaml(stringify(o)), o);
+});
+
+// ---------------------------------------------------------------- .env
+
+section('.env 解析');
+
+await test('解析 key=value 与 export 前缀', () => {
+  const { vars } = parseEnv('A=1\nexport B=2\n# 注释\nC="带 空格"\n');
+  assert.equal(vars.length, 3);
+  assert.equal(vars[0].key, 'A');
+  assert.equal(vars[1].key, 'B');
+  assert.equal(vars[2].value, '带 空格');
+});
+
+await test('识别 @secret: 引用', () => {
+  const { vars } = parseEnv('REDIS_PASSWORD=@secret:REDIS_PASSWORD\n');
+  assert.equal(vars[0].secretRef, 'REDIS_PASSWORD');
+  assert.equal(secretRefOf('@secret:X'), 'X');
+  assert.equal(secretRefOf('plain'), null);
+});
+
+await test('渲染时对特殊字符加引号', () => {
+  const out = renderEnv([{ key: 'A', value: '有 空格' }]);
+  assert.match(out, /A="有 空格"/);
+});
+
+await test('密钥名启发式', () => {
+  assert.ok(looksSecret('REDIS_PASSWORD'));
+  assert.ok(looksSecret('api_token'));
+  assert.ok(!looksSecret('REDIS_HOST'));
+});
+
+// ---------------------------------------------------------------- 版本比较
+
+section('版本比较');
+
+await test('按数字段比较，7.10 > 7.9', () => {
+  assert.ok(compareVersions('7.10.0', '7.9.0') > 0);
+  assert.ok(compareVersions('8.0.1', '7.2.5') > 0);
+  assert.equal(compareVersions('7.2.5', '7.2.5'), 0);
+  assert.ok(compareVersions('1.9', '1.10') < 0);
+});
+
+// ---------------------------------------------------------------- 数据层
+
+section('数据层');
+
+await test('新建组件并写入环境变量', () => {
+  const c = store.create('redis', { type: 'cache', tags: ['核心'] });
+  assert.equal(c.slug, 'redis');
+  c.writeEnv('prod', [
+    { key: 'REDIS_HOST', value: '10.0.3.11' },
+    { key: 'REDIS_PASSWORD', value: '@secret:REDIS_PASSWORD' },
+  ]);
+  store.setInstance(c.slug, 'prod', { version: '7.2.5' });
+  const again = store.get('redis');
+  assert.equal(again.envNames().length, 1);
+  assert.equal(again.readEnv('prod').length, 2);
+  assert.equal(again.instance('prod').version, '7.2.5');
+});
+
+await test('组件名非法字符转 slug', () => {
+  const c = store.create('My Cache!');
+  assert.equal(c.slug, 'My-Cache');
+  store.remove(c.slug);
+});
+
+await test('同组件多环境是 1 组件 N 实例', () => {
+  const c = store.get('redis');
+  // dev 也引用同一个密钥 —— 这样「按真实值比较」才有意义
+  c.writeEnv('dev', [
+    { key: 'REDIS_HOST', value: '127.0.0.1' },
+    { key: 'REDIS_PORT', value: '6380' },
+    { key: 'REDIS_PASSWORD', value: '@secret:REDIS_PASSWORD' },
+  ]);
+  const list = store.list();
+  assert.equal(list.length, 1);
+  assert.deepEqual(list[0].envNames().sort(), ['dev', 'prod']);
+});
+
