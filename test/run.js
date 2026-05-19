@@ -298,3 +298,103 @@ await test('删一个键只删那一行', () => {
   const st = new SecretStore({ secretFile: f, secretFormat: 'kv' });
   assert.equal(st.delete('BBB'), true);
   const text = fs.readFileSync(f, 'utf8');
+  assert.ok(!text.includes('BBB=2'), '这个键要没了');
+  assert.ok(text.includes('AAA=1') && text.includes('CCC=3'), '别的行要留着');
+  assert.ok(text.startsWith('# 头'), '注释要留着');
+  assert.equal(st.delete('不存在'), false);
+});
+
+await test('不偷偷改用户文件的权限', () => {
+  const f = path.join(tmp, 'mode.txt');
+  fs.writeFileSync(f, 'A=1\n');
+  fs.chmodSync(f, 0o640);
+  const st = new SecretStore({ secretFile: f, secretFormat: 'kv' });
+  st.set('B', '2');
+  assert.equal(fs.statSync(f).mode & 0o777, 0o640, '权限不该被改');
+  fs.chmodSync(f, 0o600);
+});
+
+await test('文件结构接口只给结构，不给任何值', () => {
+  const s = secretStructure(path.join(tmp, 'preserve.txt'), 'kv');
+  const kv = s.lines.find((l) => l.kind === 'kv');
+  assert.ok(kv.key, 'kv 行要给键名');
+  assert.equal(kv.mask, '••••••••');
+  const raw = JSON.stringify(s);
+  assert.ok(!raw.includes('2-new'), '结构里绝不能有值');
+});
+
+// ---------------------------------------------------------------- 审计
+
+section('审计');
+
+await test('指纹稳定且不含明文', () => {
+  const fp = audit.fingerprint('s3cr3t-redis-pw');
+  assert.equal(fp.length, 16);
+  assert.equal(fp, audit.fingerprint('s3cr3t-redis-pw'));
+  assert.notEqual(fp, audit.fingerprint('other'));
+  assert.ok(!String(fp).includes('s3cr3t'));
+});
+
+await test('记录不含明文', () => {
+  audit.record({ action: 'set', component: 'redis', env: 'prod', key: 'REDIS_PASSWORD',
+    old: audit.fingerprint('old'), new: audit.fingerprint('s3cr3t-redis-pw') });
+  const text = fs.readFileSync(audit.file, 'utf8');
+  assert.ok(!text.includes('s3cr3t-redis-pw'));
+});
+
+// ---------------------------------------------------------------- API
+
+section('HTTP API');
+
+const { server, token } = createServer(ctx(), {
+  publicDir: path.join(tmp, 'public'), port: 8787, auth: true,
+});
+const { port } = await listen(server, 8787, '127.0.0.1');
+const BASE = `http://127.0.0.1:${port}`;
+
+async function api(method, url, body) {
+  const res = await fetch(BASE + url, {
+    method,
+    headers: {
+      'Content-Type': 'application/json',
+      'X-MW-Token': token,
+    },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const text = await res.text();
+  let json = null;
+  try { json = JSON.parse(text); } catch { /* 非 JSON */ }
+  return { status: res.status, json, text, headers: res.headers };
+}
+
+/** 裸 socket 请求 —— 用来测 Host 这类 fetch 改不了的请求头。 */
+function rawRequest(raw) {
+  return new Promise((resolve, reject) => {
+    const sock = net.connect(port, '127.0.0.1', () => sock.write(raw));
+    let buf = '';
+    sock.on('data', (d) => { buf += d.toString(); });
+    sock.on('end', () => {
+      const m = /^HTTP\/1\.1 (\d+)/.exec(buf);
+      resolve({ status: m ? Number(m[1]) : 0, text: buf });
+    });
+    sock.on('error', reject);
+  });
+}
+
+await test('无 token 一律 401', async () => {
+  const res = await fetch(`${BASE}/api/components`);
+  assert.equal(res.status, 401);
+});
+
+await test('Host 不在白名单被拒', async () => {
+  // fetch 不允许改 Host 头（浏览器同款限制），必须走裸 socket 才测得到白名单
+  const bad = await rawRequest(
+    `GET /api/health HTTP/1.1\r\nHost: evil.example.com\r\nX-MW-Token: ${token}\r\nConnection: close\r\n\r\n`);
+  assert.equal(bad.status, 421);
+  // 对照组：合法 Host 必须通过，否则上面的 421 可能只是因为别的原因
+  const good = await rawRequest(
+    `GET /api/health HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\nX-MW-Token: ${token}\r\nConnection: close\r\n\r\n`);
+  assert.equal(good.status, 200);
+});
+
+await test('GET /api/components 返回展平行', async () => {
