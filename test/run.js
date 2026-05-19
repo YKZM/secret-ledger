@@ -198,3 +198,103 @@ await test('同组件多环境是 1 组件 N 实例', () => {
   assert.deepEqual(list[0].envNames().sort(), ['dev', 'prod']);
 });
 
+await test('按名字模糊查找', () => {
+  assert.ok(store.findByName('redi'));
+  assert.equal(store.findByName('不存在的东西'), null);
+});
+
+await test('拿不准就不猜：短名字不会被认成别人', () => {
+  // 之前 ensure 用的是「名字里含有就算」——
+  // 于是新建一个叫 "st" 的组件，会被认成已经存在的 "redis"（名字里有 st），
+  // 然后你就在改一个你压根没提过的组件。
+  store.create('history');
+  const c = store.ensure('st');
+  assert.equal(c.slug, 'st', '"st" 不该被认成 "history"');
+  store.remove(c.slug);
+});
+
+await test('拿不准就不猜：多个候选时宁可不复用', () => {
+  store.create('cache-a');
+  store.create('cache-b');
+  const c = store.ensure('cache');
+  assert.equal(c.slug, 'cache', '"cache" 有两个候选 → 不猜，自己建一个');
+  store.remove(c.slug);
+  store.remove('cache-a');
+  store.remove('cache-b');
+});
+
+await test('原子写入不留临时文件', () => {
+  const dir = store.get('redis').envsDir;
+  const leftovers = fs.readdirSync(dir).filter((f) => f.includes('.tmp'));
+  assert.equal(leftovers.length, 0);
+});
+
+// ---------------------------------------------------------------- 密钥后端
+
+section('密钥后端');
+
+await test('读取用户已有密钥文件', () => {
+  assert.equal(secrets.get('REDIS_PASSWORD'), 's3cr3t-redis-pw');
+  assert.equal(secrets.get('不存在'), undefined);
+});
+
+await test('嗅探 kv 格式', () => {
+  const { format, data } = sniff('A=1\nB=2\n');
+  assert.equal(format, 'kv');
+  assert.deepEqual(data, { A: '1', B: '2' });
+});
+
+await test('嗅探 json 格式', () => {
+  const { format, data } = sniff('{"A": "1"}');
+  assert.equal(format, 'json');
+  assert.deepEqual(data, { A: '1' });
+});
+
+await test('写回密钥文件', () => {
+  secrets.set('NEW_KEY', 'new-value');
+  assert.equal(secrets.get('NEW_KEY'), 'new-value');
+  assert.match(fs.readFileSync(secretFile, 'utf8'), /NEW_KEY=new-value/);
+});
+
+await test('写密钥不动用户的文件：注释、顺序、别的键全保留', () => {
+  const f = path.join(tmp, 'preserve.txt');
+  fs.writeFileSync(f, '# 我的密钥文件\n# 第二个注释\nAAA=1\nBBB=2\n');
+  const st = new SecretStore({ secretFile: f, secretFormat: 'kv' });
+  st.set('BBB', '2-new');
+  const text = fs.readFileSync(f, 'utf8');
+  assert.match(text, /^# 我的密钥文件$/m, '注释必须留着');
+  assert.match(text, /^# 第二个注释$/m, '第二行注释也必须留着');
+  assert.ok(text.includes('AAA=1'), '别的键一个字节都不能动');
+  assert.ok(text.includes('BBB=2-new'), '只有 BBB 那一行被改了');
+  assert.ok(text.indexOf('AAA=1') < text.indexOf('BBB=2-new'), '顺序不能变');
+  assert.ok(!text.includes('AAA=2-new'), '不能把值写到别的键上');
+});
+
+await test('新键追加到末尾，不重排已有的键', () => {
+  const f = path.join(tmp, 'append.txt');
+  fs.writeFileSync(f, '# 头\nBBB=2\nAAA=1\n');
+  const st = new SecretStore({ secretFile: f, secretFormat: 'kv' });
+  st.set('ZZZ', 'z');
+  const text = fs.readFileSync(f, 'utf8');
+  assert.ok(text.indexOf('BBB=2') < text.indexOf('AAA=1'), '已有键的相对顺序不能变');
+  assert.ok(text.indexOf('AAA=1') < text.indexOf('ZZZ=z'), '新键追加到最后');
+  assert.ok(text.startsWith('# 头'), '文件头不能动');
+});
+
+await test('plain 格式不会被改写成 kv 格式', () => {
+  const f = path.join(tmp, 'plain.txt');
+  fs.writeFileSync(f, 'first-secret\nsecond-secret\n');
+  const st = new SecretStore({ secretFile: f, secretFormat: 'plain' });
+  st.set('first-secret', 'rotated');
+  const text = fs.readFileSync(f, 'utf8');
+  assert.ok(!text.includes('='), '不能被改写成 kv 格式');
+  assert.ok(text.includes('rotated'), '值要换成新的');
+  assert.ok(text.includes('second-secret'), '别的行不能动');
+});
+
+await test('删一个键只删那一行', () => {
+  const f = path.join(tmp, 'del.txt');
+  fs.writeFileSync(f, '# 头\nAAA=1\nBBB=2\nCCC=3\n');
+  const st = new SecretStore({ secretFile: f, secretFormat: 'kv' });
+  assert.equal(st.delete('BBB'), true);
+  const text = fs.readFileSync(f, 'utf8');
