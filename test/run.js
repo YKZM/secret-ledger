@@ -398,3 +398,103 @@ await test('Host 不在白名单被拒', async () => {
 });
 
 await test('GET /api/components 返回展平行', async () => {
+  const { status, json } = await api('GET', '/api/components');
+  assert.equal(status, 200);
+  assert.equal(json.rows.length, 2);
+  assert.equal(json.summary.components, 1);
+});
+
+await test('写操作：Origin 和 Host 对不上就被拒，对得上就放行', async () => {
+  const body = JSON.stringify({ slug: '不存在的组件', env: 'prod' });
+  const bad = await rawRequest(
+    `POST /api/history/clear HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\n` +
+    `Origin: http://evil.example.com\r\nX-MW-Token: ${token}\r\n` +
+    `Content-Type: application/json\r\nContent-Length: ${Buffer.byteLength(body)}\r\n` +
+    `Connection: close\r\n\r\n${body}`);
+  assert.equal(bad.status, 403, '别的站发过来的写操作必须拒');
+  // 同源必须放行 —— 端口顺延过（请求 8791 实际听 8793）也不能被误杀
+  const good = await rawRequest(
+    `POST /api/history/clear HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\n` +
+    `Origin: http://127.0.0.1:${port}\r\nX-MW-Token: ${token}\r\n` +
+    `Content-Type: application/json\r\nContent-Length: ${Buffer.byteLength(body)}\r\n` +
+    `Connection: close\r\n\r\n${body}`);
+  assert.equal(good.status, 200);
+});
+
+await test('列表响应不含任何密钥明文', async () => {
+  const { text } = await api('GET', '/api/components');
+  assert.ok(!text.includes('s3cr3t-redis-pw'));
+  assert.ok(!text.includes('another-secret'));
+});
+
+await test('GET 环境变量：密钥只给引用名 + 掩码', async () => {
+  const { json } = await api('GET', '/api/components/redis/envs/prod');
+  const pwd = json.vars.find((v) => v.key === 'REDIS_PASSWORD');
+  assert.equal(pwd.isSecret, true);
+  assert.equal(pwd.value, null);
+  assert.equal(pwd.secretRef, 'REDIS_PASSWORD');
+  assert.equal(pwd.masked, '••••••••');
+});
+
+await test('搜索：变量与组件分组，值不含明文', async () => {
+  const { json, text } = await api('GET', '/api/search?q=PASSWORD');
+  assert.ok(json.vars.length >= 1);
+  assert.ok(json.vars.some((v) => v.key === 'REDIS_PASSWORD'));
+  assert.ok(!text.includes('s3cr3t-redis-pw'));
+});
+
+await test('搜索：按变量名而非值匹配', async () => {
+  const { json } = await api('GET', '/api/search?q=REDIS_HOST');
+  assert.ok(json.vars.some((v) => v.key === 'REDIS_HOST'));
+});
+
+await test('对比：差异标记正确', async () => {
+  const { json } = await api('GET', '/api/diff?slug=redis&a=prod&b=dev');
+  assert.equal(json.diffCount, 2);
+  const host = json.rows.find((r) => r.key === 'REDIS_HOST');
+  assert.equal(host.diff, true);
+});
+
+await test('对比：按真实值比较密钥', async () => {
+  const { json } = await api('GET', '/api/diff?slug=redis&a=prod&b=dev&resolve=1');
+  const pwd = json.rows.find((r) => r.key === 'REDIS_PASSWORD');
+  assert.equal(pwd.diff, false); // 引用同一个密钥，真实值相同
+});
+
+await test('对比响应不含密钥明文', async () => {
+  const { text } = await api('GET', '/api/diff?slug=redis&a=prod&b=dev&resolve=1');
+  assert.ok(!text.includes('s3cr3t-redis-pw'));
+});
+
+await test('reveal 只返回请求的那一个 key', async () => {
+  const { json } = await api('POST', '/api/secrets/reveal',
+    { key: 'REDIS_PASSWORD' });
+  assert.deepEqual(Object.keys(json.values), ['REDIS_PASSWORD']);
+  assert.equal(json.values.REDIS_PASSWORD, 's3cr3t-redis-pw');
+});
+
+await test('reveal 一次最多 5 个', async () => {
+  const { status } = await api('POST', '/api/secrets/reveal',
+    { keys: ['a', 'b', 'c', 'd', 'e', 'f'] });
+  assert.equal(status, 400);
+});
+
+await test('reveal 响应带 no-store', async () => {
+  const res = await fetch(`${BASE}/api/secrets/reveal`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-MW-Token': token },
+    body: JSON.stringify({ key: 'REDIS_PASSWORD' }),
+  });
+  assert.match(res.headers.get('cache-control') || '', /no-store/);
+});
+
+await test('API：密钥文件的行级结构只给结构不给值', async () => {
+  const { status, json, text } = await api('GET', '/api/secrets/structure');
+  assert.equal(status, 200);
+  assert.equal(json.ok, true);
+  assert.ok(json.lines.length > 0);
+  const kv = json.lines.find((l) => l.kind === 'kv');
+  assert.ok(kv.key, 'kv 行要给键名');
+  assert.equal(kv.mask, '••••••••');
+  assert.ok(!text.includes('s3cr3t-redis-pw'), '结构里绝不能有明文');
+  assert.ok(!text.includes('brand-new-pw'), '结构里绝不能有明文');
