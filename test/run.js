@@ -498,3 +498,103 @@ await test('API：密钥文件的行级结构只给结构不给值', async () =>
   assert.equal(kv.mask, '••••••••');
   assert.ok(!text.includes('s3cr3t-redis-pw'), '结构里绝不能有明文');
   assert.ok(!text.includes('brand-new-pw'), '结构里绝不能有明文');
+});
+
+await test('API：改密钥不动用户文件里的注释和别的键', async () => {
+  const before = fs.readFileSync(secretFile, 'utf8');
+  assert.ok(before.includes('# 我的密钥文件'), '前提：文件里有注释');
+  await api('PATCH', '/api/components/redis/envs/prod',
+    { key: 'REDIS_PASSWORD', value: 'third-pw', secret: true });
+  const after = fs.readFileSync(secretFile, 'utf8');
+  assert.ok(after.includes('# 我的密钥文件'), '注释必须还在');
+  assert.ok(after.includes('KAFKA_SASL_PASSWORD=another-secret'), '别的键必须还在');
+  assert.ok(after.includes('REDIS_PASSWORD=third-pw'), '这一行要换成新值');
+  assert.ok(!after.includes('REDIS_PASSWORD=brand-new-pw'), '旧值不能残留');
+});
+
+await test('PATCH 修改变量值', async () => {
+  const { status } = await api('PATCH', '/api/components/redis/envs/prod',
+    { key: 'REDIS_HOST', value: '10.0.9.9' });
+  assert.equal(status, 200);
+  const { json } = await api('GET', '/api/components/redis/envs/prod');
+  assert.equal(json.vars.find((v) => v.key === 'REDIS_HOST').value, '10.0.9.9');
+});
+
+await test('PATCH 写密钥：值进密钥文件，env 只留引用', async () => {
+  await api('PATCH', '/api/components/redis/envs/prod',
+    { key: 'REDIS_PASSWORD', value: 'brand-new-pw', secret: true });
+  const { json } = await api('GET', '/api/components/redis/envs/prod');
+  const pwd = json.vars.find((v) => v.key === 'REDIS_PASSWORD');
+  assert.equal(pwd.secretRef, 'REDIS_PASSWORD');
+  assert.equal(pwd.value, null);
+  assert.equal(secrets.get('REDIS_PASSWORD'), 'brand-new-pw');
+});
+
+await test('审计记录不含明文', async () => {
+  const { json } = await api('GET', '/api/audit?limit=50');
+  const text = JSON.stringify(json);
+  assert.ok(!text.includes('brand-new-pw'));
+  assert.ok(!text.includes('s3cr3t-redis-pw'));
+});
+
+await test('导出 .env 默认不含明文', async () => {
+  const { json } = await api('POST', '/api/export', {
+    items: [{ slug: 'redis', env: 'prod' }], format: 'env',
+  });
+  assert.match(json.content, /REDIS_PASSWORD=@secret:REDIS_PASSWORD/);
+  assert.ok(!json.content.includes('brand-new-pw'));
+});
+
+await test('导出含明文需要显式开启', async () => {
+  const { json } = await api('POST', '/api/export', {
+    items: [{ slug: 'redis', env: 'prod' }], format: 'env', includeSecrets: true,
+  });
+  assert.match(json.content, /REDIS_PASSWORD=brand-new-pw/);
+});
+
+await test('导出 markdown 交接格式不写明文', async () => {
+  const { json } = await api('POST', '/api/export', {
+    items: [{ slug: 'redis', env: 'prod' }], format: 'markdown', includeSecrets: true,
+  });
+  assert.match(json.content, /见密钥文件/);
+  assert.ok(!json.content.includes('brand-new-pw'));
+});
+
+await test('导入：解析预览识别疑似密钥', async () => {
+  const { json } = await api('POST', '/api/import/parse', {
+    files: [{ name: 'kafka-prod.env', content: 'KAFKA_BROKERS=10.0.0.1:9092\nKAFKA_SASL_PASSWORD=xyz\n' }],
+  });
+  const p = json.previews[0];
+  assert.equal(p.suggestedComponent, 'kafka');
+  assert.equal(p.suggestedEnv, 'prod');
+  assert.deepEqual(p.secretKeys, ['KAFKA_SASL_PASSWORD']);
+});
+
+await test('导入：提交后密钥进密钥文件，env 只留引用', async () => {
+  const { status } = await api('POST', '/api/import/commit', {
+    items: [{
+      component: 'kafka', env: 'prod', secretPolicy: 'store',
+      vars: [{ key: 'KAFKA_BROKERS', value: '10.0.0.1:9092' },
+             { key: 'KAFKA_SASL_PASSWORD', value: 'imported-secret' }],
+    }],
+  });
+  assert.equal(status, 200);
+  // 已有同名密钥但值不同 → 不覆盖旧值，另起一个名字，两个值都留着
+  assert.equal(secrets.get('KAFKA_SASL_PASSWORD'), 'another-secret');
+  assert.equal(secrets.get('KAFKA_SASL_PASSWORD_2'), 'imported-secret');
+  const { json } = await api('GET', '/api/components/kafka/envs/prod');
+  const pwd = json.vars.find((v) => v.key === 'KAFKA_SASL_PASSWORD');
+  assert.equal(pwd.value, null);
+  assert.equal(pwd.secretRef, 'KAFKA_SASL_PASSWORD_2');
+});
+
+await test('check：悬空密钥引用能被查出', async () => {
+  const c = store.get('redis');
+  c.writeEnv('broken', [{ key: 'X_PASSWORD', value: '@secret:NOPE_MISSING' }]);
+  const found = [];
+  for (const comp of store.list()) {
+    for (const env of comp.envNames()) {
+      for (const v of comp.readEnv(env)) {
+        const ref = secretRefOf(v.value);
+        if (ref && secrets.get(ref) === undefined) found.push(ref);
+      }
