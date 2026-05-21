@@ -598,3 +598,103 @@ await test('check：悬空密钥引用能被查出', async () => {
         const ref = secretRefOf(v.value);
         if (ref && secrets.get(ref) === undefined) found.push(ref);
       }
+    }
+  }
+  assert.ok(found.includes('NOPE_MISSING'));
+});
+
+// ---------------------------------------------------------------- 变更历史
+
+section('变更历史');
+
+await test('每次写入产生一个版本', async () => {
+  await api('POST', '/api/components', { name: 'hist' });
+  await api('PATCH', '/api/components/hist/envs/prod', { key: 'A_HOST', value: '10.0.0.1' });
+  await api('PATCH', '/api/components/hist/envs/prod', { key: 'A_PORT', value: '6379' });
+  const { json } = await api('GET', '/api/components/hist/envs/prod/versions');
+  assert.equal(json.versions.length, 2);
+  assert.equal(json.versions[0].id, 'v2');
+  assert.equal(json.versions[0].summary, '加 A_PORT');
+});
+
+await test('版本里能看到上次的样子', async () => {
+  const { json } = await api('GET', '/api/components/hist/envs/prod/versions/v1');
+  assert.equal(json.vars.length, 1);
+  assert.equal(json.vars[0].key, 'A_HOST');
+});
+
+await test('密码轮换在版本统计里看得出来', async () => {
+  await api('PATCH', '/api/components/hist/envs/prod', { key: 'A_PASSWORD', value: 'pw-1', secret: true });
+  await api('PATCH', '/api/components/hist/envs/prod', { key: 'A_PASSWORD', value: 'pw-2', secret: true });
+  const { json } = await api('GET', '/api/components/hist/envs/prod/versions');
+  const latest = json.versions[0];
+  assert.equal(latest.secretChanged, 1);
+  assert.equal(latest.changed, 1);
+  assert.deepEqual(latest.keys, ['A_PASSWORD']);
+});
+
+await test('能查到上一次的密码是多少', async () => {
+  const { json } = await api('POST', '/api/secrets/history/reveal',
+    { slug: 'hist', env: 'prod', id: 'v3', key: 'A_PASSWORD' });
+  assert.equal(json.value, 'pw-1');
+});
+
+await test('版本 diff 能看出密码变了，但响应不含明文', async () => {
+  const { text, json } = await api('GET', '/api/components/hist/envs/prod/versions/diff?from=v3&to=v4');
+  const row = json.rows.find((r) => r.key === 'A_PASSWORD');
+  assert.equal(row.diff, true);
+  assert.equal(row.isSecret, true);
+  assert.equal(row.a, null);
+  assert.equal(row.b, null);
+  assert.ok(!text.includes('pw-1'));
+  assert.ok(!text.includes('pw-2'));
+});
+
+await test('某一版自己改了什么：就地展开用的接口', async () => {
+  const { status, json } = await api('GET', '/api/components/hist/envs/prod/versions/v4/diff');
+  assert.equal(status, 200);
+  assert.equal(json.prevId, 'v3');
+  const row = json.rows.find((r) => r.key === 'A_PASSWORD');
+  assert.equal(row.isSecret, true, '密码轮换要看得出来');
+  assert.equal(row.diff, true);
+  assert.equal(row.aRef, 'A_PASSWORD');
+  assert.equal(row.bRef, 'A_PASSWORD', 'ref 名字没变，变的是值');
+  assert.equal(row.a, null);
+  assert.equal(row.b, null);
+  assert.ok(!JSON.stringify(json).includes('pw-1'), '响应里绝不能有明文');
+  assert.ok(!JSON.stringify(json).includes('pw-2'));
+});
+
+await test('第一版没有上一版 —— 全是新增', async () => {
+  const { status, json } = await api('GET', '/api/components/hist/envs/prod/versions/v1/diff');
+  assert.equal(status, 200);
+  assert.equal(json.prevId, null);
+  assert.equal(json.added, json.rows.length);
+  assert.ok(json.rows.every((r) => r.inB && !r.inA));
+});
+
+await test('回滚：配置和密码一起退回去', async () => {
+  const { json } = await api('POST', '/api/components/hist/envs/prod/rollback', { id: 'v3' });
+  assert.equal(json.ok, true);
+  const cur = await api('GET', '/api/components/hist/envs/prod');
+  assert.equal(cur.json.vars.find((v) => v.key === 'A_PASSWORD').secretRef, 'A_PASSWORD');
+  const rev = await api('POST', '/api/secrets/history/reveal',
+    { slug: 'hist', env: 'prod', id: 'v3', key: 'A_PASSWORD' });
+  assert.equal(rev.json.value, 'pw-1');
+  // 回滚之后的历史仍然完整
+  const list = await api('GET', '/api/components/hist/envs/prod/versions');
+  assert.equal(list.json.versions[0].action, 'rollback');
+});
+
+await test('接管已有文件时先记下原样', async () => {
+  const c = store.get('hist');
+  fs.writeFileSync(c.envPath('adopt'), 'X=1\nY=2\n');
+  await api('PATCH', '/api/components/hist/envs/adopt', { key: 'X', value: '9' });
+  const { json } = await api('GET', '/api/components/hist/envs/adopt/versions');
+  assert.equal(json.versions.length, 2);
+  const first = await api('GET', '/api/components/hist/envs/adopt/versions/v1');
+  assert.equal(first.json.vars.length, 2);
+  assert.equal(first.json.vars.find((v) => v.key === 'X').value, '1');
+});
+
+await test('历史快照里没有密钥明文', async () => {
