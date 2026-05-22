@@ -698,3 +698,103 @@ await test('接管已有文件时先记下原样', async () => {
 });
 
 await test('历史快照里没有密钥明文', async () => {
+  const dir = path.join(root, '.mw', 'history', 'hist', 'prod');
+  for (const f of fs.readdirSync(dir)) {
+    if (!f.endsWith('.env')) continue;
+    const text = fs.readFileSync(path.join(dir, f), 'utf8');
+    assert.ok(!text.includes('pw-1'));
+    assert.ok(!text.includes('pw-2'));
+  }
+});
+
+await test('版本列表接口不含明文', async () => {
+  const { text } = await api('GET', '/api/components/hist/envs/prod/versions');
+  assert.ok(!text.includes('pw-1'));
+  assert.ok(!text.includes('pw-2'));
+});
+
+await test('schema 版本线：记当前值也记历史', async () => {
+  await api('PATCH', '/api/components/hist/envs/prod/schema', { schema: 'v12', note: '新增 order 表' });
+  await api('PATCH', '/api/components/hist/envs/prod/schema', { schema: 'v13', note: '加索引' });
+  const { json } = await api('GET', '/api/components/hist/envs/prod/schema');
+  assert.equal(json.current.schema, 'v13');
+  assert.equal(json.history.length, 2);
+  assert.equal(json.history[0].to, 'v13');
+  assert.equal(json.history[1].from, null);
+});
+
+await test('清空历史会连密码副本一起抹掉', async () => {
+  await api('POST', '/api/history/clear', { slug: 'hist', env: 'prod' });
+  const { json } = await api('GET', '/api/components/hist/envs/prod/versions');
+  assert.equal(json.versions.length, 0);
+  const secretDir = path.join(root, '.mw', 'secrets-history', 'hist', 'prod');
+  assert.ok(!fs.existsSync(secretDir));
+});
+
+// ---------------------------------------------------------------- 凭据台账
+
+// ---------------------------------------------------------------- 写入路径加固
+
+section('写入路径加固：锁 · 原子写 · 索引坏了能救');
+
+await test('先造一个有几版历史的组件', async () => {
+  await api('POST', '/api/components', { name: 'lock' });
+  await api('PATCH', '/api/components/lock/envs/prod', { key: 'L_HOST', value: '10.0.0.1' });
+  await api('PATCH', '/api/components/lock/envs/prod', { key: 'L_PORT', value: '6379' });
+  await api('PATCH', '/api/components/lock/envs/prod', { key: 'L_USER', value: 'app' });
+  const dir = path.join(root, '.mw', 'history', 'lock', 'prod');
+  assert.ok(fs.existsSync(path.join(dir, 'index.json')), '索引应该在这');
+  assert.equal(history.diskVersions('lock', 'prod').length, 3, '磁盘上应该有三版快照');
+});
+
+await test('索引被截断时，要报出来而不是假装历史是空的', () => {
+  const dir = path.join(root, '.mw', 'history', 'lock', 'prod');
+  const file = path.join(dir, 'index.json');
+  const good = fs.readFileSync(file, 'utf8');
+  fs.writeFileSync(file, good.slice(0, 40)); // 模拟断电写了一半
+
+  const idx = history.readIndex('lock', 'prod');
+  assert.equal(idx.corrupt, true, '坏索引必须报出来');
+  assert.equal(idx.versions.length, 3,
+    `磁盘上的快照要补回来，实际 ${idx.versions.length}`);
+  assert.ok(idx.versions.every((v) => v.recovered), '补回来的条目要标出来');
+
+  fs.writeFileSync(file, good);
+});
+
+await test('索引坏了之后再写入，不能覆盖旧快照', () => {
+  const dir = path.join(root, '.mw', 'history', 'lock', 'prod');
+  const file = path.join(dir, 'index.json');
+  const good = fs.readFileSync(file, 'utf8');
+  const before = history.diskVersions('lock', 'prod').length;
+  fs.writeFileSync(file, good.slice(0, 40));
+
+  // 索引坏着的时候写一版 —— 版本号必须接着往下走
+  const rec = history.record({
+    slug: 'lock', env: 'prod', action: 'update', summary: '坏索引时写的一版',
+    content: 'L_HOST=10.0.0.1\n', varsBefore: [], varsAfter: [],
+  });
+  assert.notEqual(rec.id, 'v1', '不能回到 v1 —— 那会覆盖掉旧快照');
+  assert.equal(history.diskVersions('lock', 'prod').length, before + 1, '要新写一版，不是覆盖');
+
+  fs.writeFileSync(file, good);
+});
+
+await test('磁盘上多出来的版本会被补回索引', () => {
+  const dir = path.join(root, '.mw', 'history', 'lock', 'prod');
+  const file = path.join(dir, 'index.json');
+  const good = fs.readFileSync(file, 'utf8');
+  // 模拟「快照写成功了、索引没写成功」
+  fs.writeFileSync(path.join(dir, 'v99.env'), 'L_HOST=10.0.0.1\n');
+  const idx = history.readIndex('lock', 'prod');
+  assert.ok(idx.versions.some((v) => v.id === 'v99'), 'v99 要出现在索引里');
+  assert.equal(history.nextId(idx, 'lock', 'prod'), 'v100', '下一个版本号要接着走');
+  fs.unlinkSync(path.join(dir, 'v99.env'));
+  fs.writeFileSync(file, good);
+});
+
+await test('锁被占着的时候，写入要明确报错而不是静默成功', () => {
+  const lockDir = path.join(root, '.mw', 'locks', 'lock--prod');
+  fs.mkdirSync(path.join(lockDir, '.mw-lock'), { recursive: true });
+  try {
+    let msg = '';
