@@ -898,3 +898,103 @@ section('凭据台账');await test('记录连接条目：地址/账号进 env，
   assert.equal(json.entry.host, 'CRED_HOST');
   assert.equal(json.entry.password, 'CRED_PASSWORD');
   const env = await api('GET', '/api/components/cred/envs/prod');
+  const byKey = Object.fromEntries(env.json.vars.map((v) => [v.key, v]));
+  assert.equal(byKey.CRED_HOST.value, '10.0.3.11');
+  assert.equal(byKey.CRED_USER.value, 'app');
+  assert.equal(byKey.CRED_PASSWORD.secretRef, 'CRED_PASSWORD');
+  assert.equal(byKey.CRED_PASSWORD.value, null);
+  assert.equal(secrets.get('CRED_PASSWORD'), 'cred-pw-1');
+});
+
+await test('凭据台账列出条目', async () => {
+  const { json } = await api('GET', '/api/credentials');
+  const it = json.items.find((x) => x.slug === 'cred' && x.label === '默认');
+  assert.ok(it);
+  assert.equal(it.env, 'prod');
+  assert.equal(it.host.value, '10.0.3.11');
+  assert.equal(it.port.value, '6379');
+  assert.equal(it.user.value, 'app');
+  assert.equal(it.password.isSecret, true);
+  assert.equal(it.password.value, null);
+});
+
+await test('同一实例可以有多个账号', async () => {
+  await api('POST', '/api/components/cred/envs/prod/entries', {
+    label: 'root', scheme: 'redis', host: '10.0.3.11', port: '6379',
+    user: 'root', password: 'cred-pw-root',
+  });
+  const { json } = await api('GET', '/api/credentials');
+  const mine = json.items.filter((x) => x.slug === 'cred');
+  assert.equal(mine.length, 2);
+  const root = mine.find((x) => x.label === 'root');
+  assert.equal(root.user.value, 'root');
+  assert.equal(secrets.get(root.password.ref), 'cred-pw-root');
+});
+
+await test('密码复用检测：同值不同名要能查出来', async () => {
+  await api('POST', '/api/components', { name: 'cred2' });
+  await api('POST', '/api/components/cred2/envs/prod/entries', {
+    label: 'default', host: '10.0.9.21', port: '3306',
+    user: 'app', password: 'cred-pw-1',       // 与 cred 的密码相同
+  });
+  const { json } = await api('GET', '/api/secrets/reuse');
+  const g = json.groups.find((x) => x.refs.includes('CRED_PASSWORD'));
+  assert.ok(g, '应该检出复用');
+  assert.ok(g.count >= 2);
+  assert.ok(g.places.some((p) => p.slug === 'cred'));
+  assert.ok(g.places.some((p) => p.slug === 'cred2'));
+});
+
+await test('复用检测响应不含明文', async () => {
+  const { text } = await api('GET', '/api/secrets/reuse');
+  assert.ok(!text.includes('cred-pw-1'));
+  assert.ok(!text.includes('cred-pw-root'));
+});
+
+await test('改条目：地址跟着变，密码留空表示不改', async () => {
+  await api('POST', '/api/components/cred/envs/prod/entries', {
+    label: '默认', host: '10.0.5.22',
+  });
+  const env = await api('GET', '/api/components/cred/envs/prod');
+  const byKey = Object.fromEntries(env.json.vars.map((v) => [v.key, v]));
+  assert.equal(byKey.CRED_HOST.value, '10.0.5.22');
+  assert.equal(secrets.get('CRED_PASSWORD'), 'cred-pw-1');   // 没传密码 → 不动
+});
+
+await test('删条目：默认保留变量', async () => {
+  await api('DELETE', '/api/components/cred/envs/prod/entries/root', {});
+  const { json } = await api('GET', '/api/credentials');
+  assert.ok(!json.items.some((x) => x.label === 'root'));
+  const env = await api('GET', '/api/components/cred/envs/prod');
+  assert.ok(env.json.vars.some((v) => v.key === 'CRED_ROOT_USER'));
+});
+
+await test('删条目：可以连变量一起删', async () => {
+  await api('POST', '/api/components/cred/envs/prod/entries', {
+    label: 'tmp', host: '10.0.6.1',
+  });
+  await api('DELETE', '/api/components/cred/envs/prod/entries/tmp', { dropVars: true });
+  const env = await api('GET', '/api/components/cred/envs/prod');
+  assert.ok(!env.json.vars.some((v) => v.key === 'CRED_TMP_HOST'));
+});
+
+await test('新建组件走同一个接口', async () => {
+  const { status, json } = await api('POST', '/api/components',
+    { name: '新组件', type: 'cache', tags: ['核心'] });
+  assert.equal(status, 200);
+  assert.equal(json.name, '新组件');
+  const list = await api('GET', '/api/components');
+  assert.ok(list.json.components.some((c) => c.name === '新组件'));
+});
+
+await test('从 .env 导入来的非标准变量名要被认出来，不另造重复变量', async () => {
+  const c = store.ensure('oddname');
+  c.writeEnv('prod', [
+    { key: 'ODD_ADDR', value: '10.7.7.7' },
+    { key: 'ODD_PW', value: '@secret:ODD_PW' },
+  ]);
+  await api('POST', '/api/components/oddname/envs/prod/entries', {
+    label: '默认', host: '10.7.7.7', port: '9999', user: 'svc',
+  });
+  const env = await api('GET', '/api/components/oddname/envs/prod');
+  const keys = env.json.vars.map((v) => v.key);
