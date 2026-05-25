@@ -798,3 +798,103 @@ await test('锁被占着的时候，写入要明确报错而不是静默成功',
   fs.mkdirSync(path.join(lockDir, '.mw-lock'), { recursive: true });
   try {
     let msg = '';
+    try {
+      withLockSync(lockDir, () => { throw new Error('不该走到这里'); }, 200);
+    } catch (e) { msg = e.message; }
+    assert.match(msg, /正在写|锁/, `要说得清是锁被占了，实际：${msg}`);
+  } finally {
+    fs.rmSync(lockDir, { recursive: true, force: true });
+  }
+});
+
+await test('API：版本列表会报告索引健康度', async () => {
+  const { json } = await api('GET', '/api/components/lock/envs/prod/versions');
+  assert.ok(json.indexHealth, '要带健康度');
+  assert.equal(json.indexHealth.corrupt, false);
+  assert.ok(json.indexHealth.onDisk > 0);
+});
+
+// ---------------------------------------------------------------- 回滚沙盘
+
+section('回滚沙盘：先看影响面，默认不动密码');
+
+const RV = (key, value) => ({ key, value });
+
+await test('回滚预览：列出哪些键会变、哪些密钥会被连带改掉', async () => {
+  await api('POST', '/api/components', { name: 'rb' });
+  // 三个环境共用同一个密钥引用
+  for (const env of ['prod', 'dev', 'test']) {
+    await api('PUT', `/api/components/rb/envs/${env}`, {
+      vars: [RV('R_HOST', '10.0.0.1'), { key: 'R_PASSWORD', value: '@secret:RB_PW' }],
+    });
+  }
+  // 先把密钥写进文件，再轮换一次 —— .env 那行不变，值变了
+  await api('PATCH', '/api/components/rb/envs/prod', {
+    key: 'R_PASSWORD', value: 'rb-pw-1', secret: true, secretRef: 'RB_PW',
+  });
+  await api('PATCH', '/api/components/rb/envs/prod', { key: 'R_HOST', value: '10.0.0.9' });
+  await api('PATCH', '/api/components/rb/envs/prod', {
+    key: 'R_PASSWORD', value: 'rotated-rb', secret: true, secretRef: 'RB_PW',
+  });
+
+  const { status, json, text } = await api('POST', '/api/components/rb/envs/prod/rollback/preview', { id: 'v2' });
+  assert.equal(status, 200);
+  assert.ok(json.changes.length >= 1);
+
+  const pw = json.changes.find((c) => c.key === 'R_PASSWORD');
+  assert.ok(pw, '密码那一行要在预览里 —— .env 没变，但全局的值变了');
+  assert.equal(pw.isSecret, true);
+  assert.equal(pw.toRef, 'RB_PW');
+  assert.equal(pw.valueDiff, true, '要看出「值和那一版不一样」');
+  assert.ok(pw.sharedEnvs.length >= 3, '共用这个密钥的环境都要列出来');
+  assert.ok(json.affectedEnvs.includes('rb/dev'), 'dev 在影响面里');
+  assert.ok(json.affectedEnvs.includes('rb/test'), 'test 在影响面里');
+  assert.ok(!text.includes('rotated-rb'), '预览里绝不能有明文');
+  assert.ok(!text.includes('rb-pw-1'), '预览里绝不能有明文');
+});
+
+await test('回滚默认不动密码：密钥文件一个字节都不改', async () => {
+  const before = fs.readFileSync(secretFile, 'utf8');
+  const { status, json } = await api('POST', '/api/components/rb/envs/prod/rollback', { id: 'v2' });
+  assert.equal(status, 200);
+  assert.equal(json.skipSecrets, true);
+  const after = fs.readFileSync(secretFile, 'utf8');
+  assert.equal(after, before, '默认回滚不该碰密钥文件');
+});
+
+await test('回滚只回滚配置时，环境变量回到旧值', async () => {
+  const { json } = await api('GET', '/api/components/rb/envs/prod');
+  const host = json.vars.find((v) => v.key === 'R_HOST');
+  assert.equal(host.value, '10.0.0.1', '配置回到旧值了');
+});
+
+await test('回滚仍然记一版，历史不会断', async () => {
+  const { json } = await api('GET', '/api/components/rb/envs/prod/versions');
+  const latest = json.versions[0];
+  assert.equal(latest.action, 'rollback');
+  assert.ok(latest.summary.includes('v2'));
+});
+
+await test('显式说「连密码一起回滚」才会改密钥文件', async () => {
+  const before = fs.readFileSync(secretFile, 'utf8');
+  assert.ok(before.includes('RB_PW='), '前提：密钥文件里有这个键');
+  const { status, json } = await api('POST', '/api/components/rb/envs/prod/rollback', {
+    id: 'v2', skipSecrets: false,
+  });
+  assert.equal(status, 200);
+  assert.equal(json.skipSecrets, false);
+  assert.ok(json.affectedEnvs.length >= 3, '要报出被连带改掉的环境');
+  const after = fs.readFileSync(secretFile, 'utf8');
+  assert.ok(after !== before, '这次密钥文件应该被改了');
+});
+
+section('凭据台账');await test('记录连接条目：地址/账号进 env，密码进密钥文件', async () => {
+  await api('POST', '/api/components', { name: 'cred' });
+  const { status, json } = await api('POST', '/api/components/cred/envs/prod/entries', {
+    label: '默认', scheme: 'redis', host: '10.0.3.11', port: '6379',
+    user: 'app', password: 'cred-pw-1', notes: '主缓存',
+  });
+  assert.equal(status, 200);
+  assert.equal(json.entry.host, 'CRED_HOST');
+  assert.equal(json.entry.password, 'CRED_PASSWORD');
+  const env = await api('GET', '/api/components/cred/envs/prod');
