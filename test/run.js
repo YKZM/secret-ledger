@@ -1098,3 +1098,103 @@ await test('源环境删掉一个键 → 补丁是删除', () => {
 
 await test('密钥只比引用名：同一个 ref 背后换了密码，不进补丁', () => {
   // 用户的密钥文件是全局一份，值轮换本来就对所有环境生效
+  const { changes } = computePatch({
+    baseVars: [V('P', '@secret:PW')],
+    theirsVars: [V('P', '@secret:PW')],   // ref 没变
+    oursVars: [V('P', '@secret:PW')],
+  });
+  assert.equal(changes.length, 0, '同一个 ref 不该产生补丁');
+});
+
+await test('密钥换成了新 ref → 进补丁', () => {
+  const { changes } = computePatch({
+    baseVars: [V('P', '@secret:PW')],
+    theirsVars: [V('P', '@secret:PW_2')],
+    oursVars: [V('P', '@secret:PW')],
+  });
+  assert.equal(changes.length, 1);
+  assert.equal(changes[0].kind, 'secret');
+  assert.equal(changes[0].theirs.ref, 'PW_2');
+});
+
+await test('应用补丁后顺序不变、新键追加到末尾', () => {
+  const ours = [V('A', '1'), V('B', '2')];
+  const { changes } = computePatch({
+    baseVars: [V('A', '1'), V('B', '2')],
+    theirsVars: [V('A', '9'), V('B', '2'), V('C', '3')],
+    oursVars: ours,
+  });
+  const { vars, applied } = applyPatch({ oursVars: ours, changes });
+  assert.deepEqual(vars.map((v) => v.key), ['A', 'B', 'C']);
+  assert.equal(vars[0].value, '9');
+  assert.equal(vars[1].value, '2');
+  assert.equal(vars[2].value, '3');
+  assert.equal(applied.length, 2);
+});
+
+await test('冲突可以选保留目标的值', () => {
+  const ours = [V('A', '5')];
+  const { changes } = computePatch({
+    baseVars: [V('A', '1')], theirsVars: [V('A', '9')], oursVars: ours,
+  });
+  const { vars, skipped } = applyPatch({ oursVars: ours, changes, resolutions: { A: 'ours' } });
+  assert.equal(vars[0].value, '5');
+  assert.equal(skipped.length, 1);
+});
+
+await test('API：默认区间是「上一版→最新版」，只搬最后一次改动', async () => {
+  await api('POST', '/api/components', { name: 'patch' });
+  await api('PUT', '/api/components/patch/envs/prod', {
+    vars: [V('P_HOST', '10.0.0.1'), V('P_PASSWORD', '@secret:PATCH_PW')],
+  });
+  await api('PUT', '/api/components/patch/envs/dev', {
+    vars: [V('P_HOST', '10.0.0.1'), V('P_PASSWORD', '@secret:PATCH_PW')],
+  });
+  await api('PATCH', '/api/components/patch/envs/prod', { key: 'P_HOST', value: '10.0.0.9' });
+  await api('PATCH', '/api/components/patch/envs/prod', {
+    key: 'P_PASSWORD', value: 'rotated-pw', secret: true, secretRef: 'PATCH_PW_2',
+  });
+
+  // 默认：v2 → v3，只包含最后一次改动
+  const dflt = await api('POST', '/api/components/patch/envs/prod/patch/preview', { targetEnv: 'dev' });
+  assert.equal(dflt.json.source.fromId, 'v2');
+  assert.equal(dflt.json.source.toId, 'v3');
+  assert.deepEqual(dflt.json.changes.map((c) => c.key), ['P_PASSWORD']);
+
+  // 显式区间：v1 → v3，两次改动都进来
+  const wide = await api('POST', '/api/components/patch/envs/prod/patch/preview', {
+    targetEnv: 'dev', fromId: 'v1',
+  });
+  assert.equal(wide.json.source.fromId, 'v1');
+  const keys = wide.json.changes.map((c) => c.key);
+  assert.ok(keys.includes('P_HOST'));
+  assert.ok(keys.includes('P_PASSWORD'));
+});
+
+await test('API：预览补丁，密钥只给引用名不给明文', async () => {
+  const { status, json } = await api('POST', '/api/components/patch/envs/prod/patch/preview', {
+    targetEnv: 'dev', fromId: 'v1',
+  });
+  assert.equal(status, 200);
+  // 密钥这一条：只给 ref，不给值
+  const pw = json.changes.find((c) => c.key === 'P_PASSWORD');
+  assert.equal(pw.theirs.secret, true);
+  assert.equal(pw.theirs.ref, 'PATCH_PW_2');
+  assert.equal(pw.theirs.value, undefined);
+  assert.ok(!JSON.stringify(json).includes('rotated-pw'), '响应里绝不能有密钥明文');
+});
+
+await test('API：目标自己改过 → 预览标成冲突', async () => {
+  await api('PATCH', '/api/components/patch/envs/dev', { key: 'P_HOST', value: '127.0.0.1' });
+  const { json } = await api('POST', '/api/components/patch/envs/prod/patch/preview', {
+    targetEnv: 'dev', fromId: 'v1',
+  });
+  const host = json.changes.find((c) => c.key === 'P_HOST');
+  assert.equal(host.status, 'conflict');
+  assert.equal(json.stats.conflict, 1);
+  const pw = json.changes.find((c) => c.key === 'P_PASSWORD');
+  assert.equal(pw.status, 'clean', '目标没动过的应该能直接快进');
+});
+
+await test('API：冲突没拍板就不许应用', async () => {
+  const { status, json } = await api('POST', '/api/components/patch/envs/prod/patch/apply', {
