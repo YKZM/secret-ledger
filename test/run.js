@@ -998,3 +998,103 @@ await test('从 .env 导入来的非标准变量名要被认出来，不另造�
   });
   const env = await api('GET', '/api/components/oddname/envs/prod');
   const keys = env.json.vars.map((v) => v.key);
+  assert.ok(keys.includes('ODD_ADDR'), '应该复用 ODD_ADDR，而不是再造一个 ODDNAME_HOST');
+  assert.ok(!keys.includes('ODDNAME_HOST'));
+  const { json } = await api('GET', '/api/credentials');
+  const it = json.items.find((x) => x.slug === 'oddname');
+  assert.equal(it.host.value, '10.7.7.7');
+  assert.equal(it.host.name, 'ODD_ADDR');
+});
+
+await test('密码可以选明文写进 env', async () => {
+  await api('POST', '/api/components/oddname/envs/prod/entries', {
+    label: '明文', host: '10.7.7.8', password: 'plain-pw', plainPassword: true,
+  });
+  const led = await api('GET', '/api/credentials');
+  const it = led.json.items.find((x) => x.slug === 'oddname' && x.label === '明文');
+  assert.ok(it, '台账里应该有条目');
+  assert.equal(it.password.isSecret, false);
+  assert.equal(it.password.value, 'plain-pw');
+  const env = await api('GET', '/api/components/oddname/envs/prod');
+  const pwd = env.json.vars.find((v) => v.key === it.password.name);
+  assert.equal(pwd.value, 'plain-pw');
+});
+
+await test('同一实例多个账号：变量名不能互相覆盖', async () => {
+  const c = store.ensure('multi');
+  c.writeEnv('prod', [
+    { key: 'MULTI_HOST', value: '10.8.8.8' },
+    { key: 'MULTI_USER', value: 'root' },
+  ]);
+  // 第一个条目认领已有变量
+  await api('POST', '/api/components/multi/envs/prod/entries', {
+    label: 'root', host: '10.8.8.8', user: 'root', password: 'multi-root-pw',
+  });
+  // 第二个条目必须另起变量名
+  await api('POST', '/api/components/multi/envs/prod/entries', {
+    label: '只读', host: '10.8.8.8', user: 'ro', password: 'multi-ro-pw',
+  });
+  const led = await api('GET', '/api/credentials');
+  const mine = led.json.items.filter((x) => x.slug === 'multi');
+  assert.equal(mine.length, 2);
+  const root = mine.find((x) => x.label === 'root');
+  const ro = mine.find((x) => x.label === '只读');
+  assert.equal(root.user.value, 'root', 'root 条目的用户名不能被覆盖');
+  assert.equal(ro.user.value, 'ro');
+  assert.notEqual(root.user.name, ro.user.name, '两个条目必须用不同的变量');
+  const env = await api('GET', '/api/components/multi/envs/prod');
+  const byKey = Object.fromEntries(env.json.vars.map((v) => [v.key, v.value]));
+  assert.equal(byKey.MULTI_USER, 'root');
+});
+
+// ---------------------------------------------------------------- 跨环境增量补丁
+
+section('跨环境增量补丁');
+
+const V = (key, value) => ({ key, value });
+
+await test('补丁只搬源环境这一版真正改过的键', () => {
+  const base = [V('A', '1'), V('B', '2')];
+  const theirs = [V('A', '9'), V('B', '2')];
+  const ours = [V('A', '1'), V('B', '2')];
+  const { changes, stats } = computePatch({ baseVars: base, theirsVars: theirs, oursVars: ours });
+  assert.equal(changes.length, 1, '没被改的键不该进补丁');
+  assert.equal(changes[0].key, 'A');
+  assert.equal(changes[0].status, 'clean');
+  assert.equal(changes[0].op, 'set');
+  assert.equal(stats.clean, 1);
+});
+
+await test('目标自己改过同一个键 → 冲突', () => {
+  const base = [V('A', '1')];
+  const theirs = [V('A', '9')];
+  const ours = [V('A', '5')];
+  const { changes, stats } = computePatch({ baseVars: base, theirsVars: theirs, oursVars: ours });
+  assert.equal(changes[0].status, 'conflict');
+  assert.equal(stats.conflict, 1);
+  assert.equal(changes[0].ours.value, '5');
+  assert.equal(changes[0].theirs.value, '9');
+});
+
+await test('目标已经和源一样 → 不用动', () => {
+  const { changes } = computePatch({
+    baseVars: [V('A', '1')],
+    theirsVars: [V('A', '9')],
+    oursVars: [V('A', '9')],
+  });
+  assert.equal(changes[0].status, 'noop');
+});
+
+await test('源环境删掉一个键 → 补丁是删除', () => {
+  const { changes } = computePatch({
+    baseVars: [V('A', '1'), V('B', '2')],
+    theirsVars: [V('A', '1')],
+    oursVars: [V('A', '1'), V('B', '2')],
+  });
+  const del = changes.find((c) => c.key === 'B');
+  assert.equal(del.op, 'delete');
+  assert.equal(del.status, 'clean');
+});
+
+await test('密钥只比引用名：同一个 ref 背后换了密码，不进补丁', () => {
+  // 用户的密钥文件是全局一份，值轮换本来就对所有环境生效
