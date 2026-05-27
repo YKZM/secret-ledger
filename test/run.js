@@ -1198,3 +1198,103 @@ await test('API：目标自己改过 → 预览标成冲突', async () => {
 
 await test('API：冲突没拍板就不许应用', async () => {
   const { status, json } = await api('POST', '/api/components/patch/envs/prod/patch/apply', {
+    targetEnv: 'dev', fromId: 'v1',
+  });
+  assert.equal(status, 409);
+  assert.ok(json.details.conflicts.includes('P_HOST'));
+  // 应用失败，目标不能被改
+  const dev = await api('GET', '/api/components/patch/envs/dev');
+  const host = dev.json.vars.find((v) => v.key === 'P_HOST');
+  assert.equal(host.value, '127.0.0.1', '冲突没解决就不该动目标');
+});
+
+await test('API：拍板后应用，目标多一版历史', async () => {
+  const before = await api('GET', '/api/components/patch/envs/dev/versions');
+  const { status, json } = await api('POST', '/api/components/patch/envs/prod/patch/apply', {
+    targetEnv: 'dev',
+    fromId: 'v1',
+    resolutions: { P_HOST: 'theirs' },
+  });
+  assert.equal(status, 200);
+  assert.ok(json.version);
+
+  const dev = await api('GET', '/api/components/patch/envs/dev');
+  const byKey = Object.fromEntries(dev.json.vars.map((v) => [v.key, v]));
+  assert.equal(byKey.P_HOST.value, '10.0.0.9', '应该用源环境的值');
+  assert.equal(byKey.P_PASSWORD.secretRef, 'PATCH_PW_2', '密码引用应该跟着换');
+
+  const after = await api('GET', '/api/components/patch/envs/dev/versions');
+  assert.equal(after.json.versions.length, before.json.versions.length + 1,
+    '打完补丁目标也要记一版，否则「dev 上次更新是什么样子」就没了');
+});
+
+await test('API：补丁落在目标环境的历史里，摘要写明来源', async () => {
+  const { json } = await api('GET', '/api/components/patch/envs/dev/versions');
+  const latest = json.versions[0];
+  assert.equal(latest.action, 'patch');
+  assert.ok(/patch/.test(latest.summary), `摘要应该写清来源: ${latest.summary}`);
+});
+
+// ---------------------------------------------------------------- 补丁扇出
+
+section('补丁扇出：一次推到多个目标');
+
+await test('扇出预览：一次算清每个目标各自会怎样', async () => {
+  await api('POST', '/api/components', { name: 'fan' });
+  await api('PUT', '/api/components/fan/envs/prod', {
+    vars: [V('F_HOST', '10.0.0.1'), V('F_PORT', '6379')],
+  });
+  await api('PUT', '/api/components/fan/envs/dev', { vars: [V('F_HOST', '10.0.0.1'), V('F_PORT', '6379')] });
+  await api('PUT', '/api/components/fan/envs/test', { vars: [V('F_HOST', '10.0.0.1'), V('F_PORT', '6380')] });
+  // prod 改了端口
+  await api('PATCH', '/api/components/fan/envs/prod', { key: 'F_PORT', value: '6390' });
+
+  const { status, json } = await api('POST', '/api/components/fan/envs/prod/patch/fanout/preview', {
+    targets: [{ slug: 'fan', env: 'dev' }, { slug: 'fan', env: 'test' }],
+  });
+  assert.equal(status, 200);
+  assert.equal(json.rows.length, 1, '源这一版只改了一个键');
+  assert.equal(json.rows[0].key, 'F_PORT');
+
+  assert.equal(json.targets.length, 2);
+  const dev = json.targets.find((t) => t.env === 'dev');
+  const test = json.targets.find((t) => t.env === 'test');
+  assert.equal(dev.cells.F_PORT.status, 'clean', 'dev 没动过这个键 → 干净');
+  assert.equal(test.cells.F_PORT.status, 'conflict', 'test 自己也改过 → 冲突');
+  assert.equal(test.stats.conflict, 1);
+});
+
+await test('扇出预览：目标可以是别的组件', async () => {
+  await api('POST', '/api/components', { name: 'other' });
+  await api('PUT', '/api/components/other/envs/dev', { vars: [V('F_PORT', '6380')] });
+  const { json } = await api('POST', '/api/components/fan/envs/prod/patch/fanout/preview', {
+    targets: [{ slug: 'other', env: 'dev' }],
+  });
+  assert.equal(json.targets.length, 1);
+  assert.equal(json.targets[0].slug, 'other');
+  assert.ok(json.targets[0].cells.F_PORT, '别的组件的目标也得算出格子');
+});
+
+await test('扇出预览：密钥只给引用名不给明文', async () => {
+  await api('POST', '/api/components', { name: 'fansec' });
+  await api('PUT', '/api/components/fansec/envs/prod', {
+    vars: [V('S_PASSWORD', '@secret:FAN_PW')],
+  });
+  await api('PUT', '/api/components/fansec/envs/dev', {
+    vars: [V('S_PASSWORD', '@secret:FAN_PW')],
+  });
+  await api('PATCH', '/api/components/fansec/envs/prod', {
+    key: 'S_PASSWORD', value: 'fan-plaintext', secret: true, secretRef: 'FAN_PW_2',
+  });
+  const { json } = await api('POST', '/api/components/fansec/envs/prod/patch/fanout/preview', {
+    targets: [{ slug: 'fansec', env: 'dev' }],
+  });
+  const cell = json.targets[0].cells.S_PASSWORD;
+  assert.equal(cell.theirs.secret, true);
+  assert.equal(cell.theirs.ref, 'FAN_PW_2');
+  assert.equal(cell.theirs.value, undefined);
+  assert.ok(!JSON.stringify(json).includes('fan-plaintext'), '扇出响应里绝不能有密钥明文');
+});
+
+await test('扇出应用：每个目标各记一版', async () => {
+  const beforeDev = await api('GET', '/api/components/fan/envs/dev/versions');
