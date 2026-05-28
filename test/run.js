@@ -1298,3 +1298,103 @@ await test('扇出预览：密钥只给引用名不给明文', async () => {
 
 await test('扇出应用：每个目标各记一版', async () => {
   const beforeDev = await api('GET', '/api/components/fan/envs/dev/versions');
+  const beforeTest = await api('GET', '/api/components/fan/envs/test/versions');
+  const { status, json } = await api('POST', '/api/components/fan/envs/prod/patch/fanout/apply', {
+    targets: [{ slug: 'fan', env: 'dev' }, { slug: 'fan', env: 'test' }],
+    resolutions: { 'fan::test': { F_PORT: 'theirs' } },
+  });
+  assert.equal(status, 200);
+  assert.equal(json.okCount, 2);
+  assert.equal(json.failCount, 0);
+
+  const dev = await api('GET', '/api/components/fan/envs/dev');
+  assert.equal(dev.json.vars.find((v) => v.key === 'F_PORT').value, '6390');
+  const test = await api('GET', '/api/components/fan/envs/test');
+  assert.equal(test.json.vars.find((v) => v.key === 'F_PORT').value, '6390');
+
+  const afterDev = await api('GET', '/api/components/fan/envs/dev/versions');
+  const afterTest = await api('GET', '/api/components/fan/envs/test/versions');
+  assert.equal(afterDev.json.versions.length, beforeDev.json.versions.length + 1);
+  assert.equal(afterTest.json.versions.length, beforeTest.json.versions.length + 1);
+});
+
+await test('扇出应用：批量处置一次解决所有冲突', async () => {
+  await api('POST', '/api/components', { name: 'fanbulk' });
+  await api('PUT', '/api/components/fanbulk/envs/prod', { vars: [V('B_HOST', '1.1.1.1')] });
+  await api('PUT', '/api/components/fanbulk/envs/dev', { vars: [V('B_HOST', '2.2.2.2')] });
+  await api('PATCH', '/api/components/fanbulk/envs/prod', { key: 'B_HOST', value: '9.9.9.9' });
+
+  // 不给逐条处置 → 409，且一个目标都不许动
+  const blocked = await api('POST', '/api/components/fanbulk/envs/prod/patch/fanout/apply', {
+    targets: [{ slug: 'fanbulk', env: 'dev' }],
+  });
+  assert.equal(blocked.status, 409);
+  const still = await api('GET', '/api/components/fanbulk/envs/dev');
+  assert.equal(still.json.vars.find((v) => v.key === 'B_HOST').value, '2.2.2.2', '冲突没定就不该动');
+
+  // 给一个批量处置 → 全部按它来
+  const { status, json } = await api('POST', '/api/components/fanbulk/envs/prod/patch/fanout/apply', {
+    targets: [{ slug: 'fanbulk', env: 'dev' }],
+    defaultResolution: 'theirs',
+  });
+  assert.equal(status, 200);
+  assert.equal(json.okCount, 1);
+  const after = await api('GET', '/api/components/fanbulk/envs/dev');
+  assert.equal(after.json.vars.find((v) => v.key === 'B_HOST').value, '9.9.9.9');
+});
+
+await test('扇出应用：某个目标坏了不该拖垮其它目标', async () => {
+  const { status, json } = await api('POST', '/api/components/fan/envs/prod/patch/fanout/apply', {
+    targets: [{ slug: 'fan', env: 'dev' }, { slug: '不存在的组件', env: 'dev' }],
+    defaultResolution: 'theirs',
+  });
+  assert.equal(status, 200);
+  assert.equal(json.okCount, 1);
+  assert.equal(json.failCount, 1);
+  assert.equal(json.results.find((r) => r.ok === false).slug, '不存在的组件');
+  assert.ok(json.results.find((r) => r.ok === false).error, '失败要有原因');
+});
+
+await test('扇出：源环境自己不算目标', async () => {
+  const { json } = await api('POST', '/api/components/fan/envs/prod/patch/fanout/preview', {
+    targets: [{ slug: 'fan', env: 'prod' }, { slug: 'fan', env: 'dev' }],
+  });
+  assert.equal(json.targets.length, 1);
+  assert.equal(json.targets[0].env, 'dev');
+});
+
+await test('扇出：跨组件只搬同名的键，不给别的组件塞新键', async () => {
+  await api('POST', '/api/components', { name: 'foreign' });
+  await api('PUT', '/api/components/foreign/envs/dev', { vars: [V('OTHER_ONLY', 'x')] });
+  const { json } = await api('POST', '/api/components/fan/envs/prod/patch/fanout/preview', {
+    targets: [{ slug: 'foreign', env: 'dev' }],
+  });
+  assert.ok(!json.targets[0].cells.F_PORT,
+    'Redis 的键名不该出现在一个只有 OTHER_ONLY 的组件里');
+  assert.equal(json.targets[0].stats.total, 0);
+});
+
+// ---------------------------------------------------------------- 差异台
+
+section('差异台：跟基线比一比');
+
+await test('三态状态：缺变量 / 值不同 / 同步，三者分得开', async () => {
+  await api('POST', '/api/components', { name: 'st' });
+  await api('PUT', '/api/components/st/envs/prod', {
+    vars: [V('S_HOST', '10.0.0.1'), V('S_PORT', '6379'), V('S_PASS', '@secret:REDIS_PASSWORD')],
+  });
+  // dev 缺 S_PORT，值也不同，还多一个自己的键
+  await api('PUT', '/api/components/st/envs/dev', {
+    vars: [V('S_HOST', '127.0.0.1'), V('S_PASS', '@secret:REDIS_PASSWORD'), V('S_DEBUG', '1')],
+  });
+  // test 跟基线一模一样
+  await api('PUT', '/api/components/st/envs/test', {
+    vars: [V('S_HOST', '10.0.0.1'), V('S_PORT', '6379'), V('S_PASS', '@secret:REDIS_PASSWORD')],
+  });
+  // stage 键一个不缺，只是值不一样 —— 这是**正常**的，不该报警
+  await api('PUT', '/api/components/st/envs/stage', {
+    vars: [V('S_HOST', '10.0.0.9'), V('S_PORT', '6379'), V('S_PASS', '@secret:REDIS_PASSWORD')],
+  });
+  // 另一个组件，用来验密钥那一组
+  await api('POST', '/api/components', { name: 'gapsec' });
+  await api('PUT', '/api/components/gapsec/envs/prod', {
