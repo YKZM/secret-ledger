@@ -1498,3 +1498,103 @@ await test('差异台：补齐之后状态从「缺变量」变成「同步」',
 await test('差异台：密钥补齐只送引用名，不写明文进清单', async () => {
   const { status } = await api('POST', '/api/components/gapsec/envs/dev/fill', {
     base: 'prod',
+    add: [{ key: 'G_PASSWORD', ref: 'REDIS_PASSWORD' }],
+  });
+  assert.equal(status, 200);
+  const after = await api('GET', '/api/components/gapsec/envs/dev');
+  const p = after.json.vars.find((v) => v.key === 'G_PASSWORD');
+  assert.equal(p.isSecret, true);
+  assert.equal(p.secretRef, 'REDIS_PASSWORD');
+  assert.equal(p.value, null);
+});
+
+await test('差异台：基线环境不能自己补自己', async () => {
+  const { status } = await api('POST', '/api/components/st/envs/prod/fill', {
+    base: 'prod', add: [{ key: 'X', value: '1' }],
+  });
+  assert.equal(status, 400);
+});
+
+// ---------------------------------------------------------------- 上游版本
+
+section('上游版本');
+
+await test('检查上游：没有镜像的实例不参与', async () => {
+  await api('POST', '/api/components', { name: 'noimg' });
+  await api('PUT', '/api/components/noimg/envs/prod', { vars: [V('X', '1')] });
+  const { status, json } = await api('GET', '/api/versions/outdated');
+  assert.equal(status, 200);
+  assert.equal(json.rows.filter((r) => r.slug === 'noimg').length, 0,
+    '没填镜像就查不了上游');
+});
+
+await test('检查上游：填了镜像的实例会给出结论（断网也不报错）', async () => {
+  await api('PATCH', '/api/components/noimg', { image: 'redis:7.2.5' });
+  await api('PATCH', '/api/components/noimg/envs/prod/instance', { version: '7.2.5' });
+  const { status, json } = await api('GET', '/api/versions/outdated');
+  assert.equal(status, 200);
+  const row = json.rows.find((r) => r.slug === 'noimg');
+  assert.ok(row, '填了镜像就应该有一行');
+  assert.equal(row.current, '7.2.5');
+  assert.equal(typeof row.outdated, 'boolean');
+  // 断网时 latest 是 null、error 有值，但接口本身要正常返回
+  if (!row.latest) assert.ok(row.error, '查不到上游要说明原因');
+});
+
+// ---------------------------------------------------------------- 密钥改名
+
+section('密钥改名');
+
+await test('改名：所有引用一起改，旧名字删掉', async () => {
+  secrets.set('RN_OLD', 'rename-me');
+  await api('POST', '/api/components', { name: 'rn' });
+  await api('PUT', '/api/components/rn/envs/prod', {
+    vars: [V('RN_PASSWORD', '@secret:RN_OLD')],
+  });
+  await api('PUT', '/api/components/rn/envs/dev', {
+    vars: [V('RN_PASSWORD', '@secret:RN_OLD')],
+  });
+
+  const { status, json } = await api('POST', '/api/secrets/rename',
+    { from: 'RN_OLD', to: 'RN_NEW' });
+  assert.equal(status, 200);
+  assert.equal(json.affected.length, 2, '两个环境都要改');
+
+  // 密钥文件里旧名没了，新名在
+  assert.equal(secrets.get('RN_OLD'), undefined, '旧名字应该被删掉');
+  assert.equal(secrets.get('RN_NEW'), 'rename-me', '新名字的值要原样搬过去');
+
+  // .env 里引用都换了
+  for (const env of ['prod', 'dev']) {
+    const { json: d } = await api('GET', `/api/components/rn/envs/${env}`);
+    const row = d.vars.find((v) => v.key === 'RN_PASSWORD');
+    assert.ok(row, `${env} 应该还有这个变量`);
+    assert.equal(row.secretRef, 'RN_NEW', `${env} 的引用应该换成新名字`);
+  }
+});
+
+await test('改名：每个改动的环境都记一版历史', async () => {
+  const { json } = await api('GET', '/api/components/rn/envs/prod/versions');
+  const last = json.versions[0];
+  assert.equal(last.action, 'rename');
+  assert.ok(last.summary.includes('RN_OLD') && last.summary.includes('RN_NEW'));
+});
+
+await test('改名：ref 名字变了，差异里要看得出来', async () => {
+  // 值没变、名字变了 —— 只比值会漏掉这一种
+  secrets.set('RN2_A', 'same-value');
+  await api('POST', '/api/components', { name: 'rn2' });
+  await api('PUT', '/api/components/rn2/envs/prod', { vars: [V('X_PASSWORD', '@secret:RN2_A')] });
+  await api('POST', '/api/secrets/rename', { from: 'RN2_A', to: 'RN2_B' });
+
+  const hist = await api('GET', '/api/components/rn2/envs/prod/versions');
+  const first = hist.json.versions[hist.json.versions.length - 1];
+  const { json: diff } = await api('GET',
+    `/api/components/rn2/envs/prod/versions/diff?from=${first.id}&to=${hist.json.versions[0].id}`);
+  const row = diff.rows.find((r) => r.key === 'X_PASSWORD');
+  assert.ok(row, '差异里要有这个变量');
+  assert.equal(row.diff, true, 'ref 名字变了要算改动');
+});
+
+await test('改名：新名字已存在时要拒绝', async () => {
+  secrets.set('RN_DUP', 'a');
