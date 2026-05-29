@@ -1398,3 +1398,103 @@ await test('三态状态：缺变量 / 值不同 / 同步，三者分得开', as
   // 另一个组件，用来验密钥那一组
   await api('POST', '/api/components', { name: 'gapsec' });
   await api('PUT', '/api/components/gapsec/envs/prod', {
+    vars: [V('G_PASSWORD', '@secret:REDIS_PASSWORD')],
+  });
+  await api('PUT', '/api/components/gapsec/envs/dev', { vars: [V('G_HOST', 'localhost')] });
+
+  const { json } = await api('GET', '/api/components');
+  const byKey = Object.fromEntries(json.rows.map((r) => [`${r.slug}::${r.env}`, r]));
+
+  assert.equal(byKey['st::dev'].status, 'gap', 'dev 少了 S_PORT → 缺变量');
+  assert.deepEqual(byKey['st::dev'].missing, ['S_PORT']);
+  assert.deepEqual(byKey['st::dev'].extra, ['S_DEBUG']);
+  assert.deepEqual(byKey['st::dev'].changed, ['S_HOST']);
+
+  assert.equal(byKey['st::stage'].status, 'changed', '键都在只是值不同 → 值不同，不是漂移');
+  assert.deepEqual(byKey['st::stage'].missing, []);
+  assert.equal(byKey['st::test'].status, 'sync', 'test 和基线一模一样 → 同步');
+  assert.equal(byKey['st::prod'].status, 'sync', '基线跟自己比也是同步');
+
+  assert.equal(json.summary.gap, json.rows.filter((r) => r.status === 'gap').length);
+  assert.equal(json.summary.changed, json.rows.filter((r) => r.status === 'changed').length);
+  assert.ok(json.summary.gap >= 1 && json.summary.changed >= 1);
+});
+
+await test('三态状态：值不一样不算漂移 —— 那是常态', async () => {
+  const { json } = await api('GET', '/api/components');
+  const dev = json.rows.find((r) => r.slug === 'st' && r.env === 'dev');
+  assert.ok(!('drift' in dev) || dev.status !== 'drift',
+    '不能再有「漂移」这个状态 —— dev 的 HOST 本来就该跟 prod 不一样');
+  assert.equal(json.summary.drift, json.summary.gap, 'drift 只是 gap 的别名');
+});
+
+await test('差异台：给出缺 / 不同 / 多三组清单', async () => {
+  const { status, json } = await api('GET', '/api/components/st/envs/dev/diff');
+  assert.equal(status, 200);
+  assert.equal(json.baseEnv, 'prod');
+  assert.equal(json.hasBaseline, true);
+  assert.equal(json.missing.length, 1);
+  assert.equal(json.missing[0].key, 'S_PORT');
+  assert.equal(json.missing[0].value, '6379');
+  assert.equal(json.changed.length, 1);
+  assert.equal(json.changed[0].key, 'S_HOST');
+  assert.equal(json.changed[0].value, '10.0.0.1');
+  assert.equal(json.changed[0].mine.value, '127.0.0.1');
+  assert.equal(json.extra.length, 1);
+  assert.equal(json.extra[0].key, 'S_DEBUG');
+});
+
+await test('差异台：密钥只给引用名和掩码，不给明文', async () => {
+  const { json } = await api('GET', '/api/components/gapsec/envs/dev/diff');
+  const miss = json.missing.find((x) => x.key === 'G_PASSWORD');
+  assert.equal(miss.isSecret, true);
+  assert.equal(miss.secretRef, 'REDIS_PASSWORD');
+  assert.equal(miss.value, null);
+  assert.equal(miss.masked, '••••••••');
+  assert.ok(!JSON.stringify(json).includes('s3cr3t-redis-pw'), '差异响应里绝不能有密钥明文');
+});
+
+await test('差异台：基线环境自己跟自己比没有差异', async () => {
+  const { json } = await api('GET', '/api/components/st/envs/prod/diff');
+  assert.equal(json.isBaseline, true);
+  assert.equal(json.missing.length, 0);
+  assert.equal(json.changed.length, 0);
+  assert.equal(json.extra.length, 0);
+});
+
+await test('差异台：补齐 —— 缺的键一次补上，只留一版历史', async () => {
+  const before = await api('GET', '/api/components/st/envs/dev/versions');
+  const { status, json } = await api('POST', '/api/components/st/envs/dev/fill', {
+    base: 'prod',
+    add: [{ key: 'S_PORT', value: '6379' }],
+    overwrite: ['S_HOST'],
+    remove: ['S_DEBUG'],
+  });
+  assert.equal(status, 200);
+  assert.equal(json.applied.length, 3);
+
+  const after = await api('GET', '/api/components/st/envs/dev');
+  const vars = Object.fromEntries(after.json.vars.map((v) => [v.key, v.value]));
+  assert.equal(vars.S_PORT, '6379', '补的键写进去了');
+  assert.equal(vars.S_HOST, '10.0.0.1', '用基线的值覆盖了');
+  assert.equal(vars.S_DEBUG, undefined, '多出来的键删掉了');
+  assert.equal(vars.S_PASS, null, '密钥还是引用，没被明文替换');
+  assert.ok(after.json.vars.find((v) => v.key === 'S_PASS').isSecret);
+
+  const versions = await api('GET', '/api/components/st/envs/dev/versions');
+  assert.equal(versions.json.versions.length, before.json.versions.length + 1,
+    '三处改动合成一版，不是三版');
+});
+
+await test('差异台：补齐之后状态从「缺变量」变成「同步」', async () => {
+  const { json } = await api('GET', '/api/components');
+  const dev = json.rows.find((r) => r.slug === 'st' && r.env === 'dev');
+  assert.equal(dev.status, 'sync');
+  assert.deepEqual(dev.missing, []);
+  assert.deepEqual(dev.extra, []);
+  assert.deepEqual(dev.changed, []);
+});
+
+await test('差异台：密钥补齐只送引用名，不写明文进清单', async () => {
+  const { status } = await api('POST', '/api/components/gapsec/envs/dev/fill', {
+    base: 'prod',
