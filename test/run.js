@@ -1598,3 +1598,103 @@ await test('改名：ref 名字变了，差异里要看得出来', async () => {
 
 await test('改名：新名字已存在时要拒绝', async () => {
   secrets.set('RN_DUP', 'a');
+  secrets.set('RN_DUP2', 'b');
+  const { status } = await api('POST', '/api/secrets/rename',
+    { from: 'RN_DUP', to: 'RN_DUP2' });
+  assert.equal(status, 409);
+  assert.equal(secrets.get('RN_DUP'), 'a', '失败的改名不能动原值');
+});
+
+await test('改名：不存在的密钥要报错', async () => {
+  const { status } = await api('POST', '/api/secrets/rename',
+    { from: 'RN_NOPE', to: 'RN_WHATEVER' });
+  assert.equal(status, 404);
+});
+
+await test('改名预览：列出受影响的引用', async () => {
+  const { json } = await api('GET', '/api/secrets/rename/preview?from=RN_NEW');
+  assert.ok(json.exists);
+  assert.equal(json.count, 2);
+  assert.ok(json.places.every((p) => p.key === 'RN_PASSWORD'));
+});
+
+// ---------------------------------------------------------------- 覆盖矩阵
+
+section('覆盖矩阵');
+
+await test('矩阵：按角色把变量归类', async () => {
+  await api('POST', '/api/components', { name: 'mx' });
+  await api('PUT', '/api/components/mx/envs/prod', {
+    vars: [V('MX_HOST', '10.0.0.1'), V('MX_PORT', '3306'),
+      V('MX_USER', 'root'), V('MX_PASSWORD', '@secret:MX_PW')],
+  });
+  const { json } = await api('GET', '/api/matrix');
+  const comp = json.components.find((c) => c.slug === 'mx');
+  assert.ok(comp, '矩阵里要有 mx');
+  const cell = comp.cells.prod;
+  assert.deepEqual(cell.roles.host, ['MX_HOST']);
+  assert.deepEqual(cell.roles.port, ['MX_PORT']);
+  assert.deepEqual(cell.roles.user, ['MX_USER']);
+  assert.deepEqual(cell.roles.password, ['MX_PASSWORD']);
+  assert.deepEqual(cell.gaps, [], '四样都齐了就没有缺口');
+});
+
+await test('矩阵：缺密码要算成缺口', async () => {
+  await api('POST', '/api/components', { name: 'mxgap' });
+  await api('PUT', '/api/components/mxgap/envs/prod', {
+    vars: [V('MXGAP_HOST', '10.0.0.2'), V('MXGAP_USER', 'root')],
+  });
+  const { json } = await api('GET', '/api/matrix');
+  const comp = json.components.find((c) => c.slug === 'mxgap');
+  const cell = comp.cells.prod;
+  assert.ok(cell.gaps.includes('password'), '缺密码要算缺口');
+  assert.ok(!cell.gaps.includes('port'), '缺端口不算缺口（端口有默认值）');
+  const gap = json.gaps.find((g) => g.slug === 'mxgap');
+  assert.ok(gap, '缺口清单里要有它');
+  assert.equal(gap.role, 'password');
+});
+
+await test('矩阵：后缀匹配，不把 HOST_COUNT / PASSWORD_POLICY 当成角色', async () => {
+  await api('POST', '/api/components', { name: 'mxtrap' });
+  await api('PUT', '/api/components/mxtrap/envs/prod', {
+    vars: [V('HOST_COUNT', 'x'), V('PASSWORD_POLICY', 'y'), V('COMPASS_HOST', 'z')],
+  });
+  const { json } = await api('GET', '/api/matrix');
+  const comp = json.components.find((c) => c.slug === 'mxtrap');
+  const cell = comp.cells.prod;
+  assert.ok(!cell.roles.host.includes('HOST_COUNT'), 'HOST 在前面，不算地址');
+  assert.ok(!cell.roles.password.includes('PASSWORD_POLICY'), '策略不是密码');
+  assert.ok(cell.roles.host.includes('COMPASS_HOST'), '以 _HOST 结尾就是地址变量');
+});
+
+await test('矩阵：响应里绝不含明文', async () => {
+  secrets.set('MX_PW', 'matrix-plain-value');
+  await api('POST', '/api/components', { name: 'mxsec' });
+  await api('PUT', '/api/components/mxsec/envs/prod', {
+    vars: [V('MXSEC_HOST', 'h'), V('MXSEC_PASSWORD', '@secret:MX_PW')],
+  });
+  const { json } = await api('GET', '/api/matrix');
+  assert.ok(!JSON.stringify(json).includes('matrix-plain-value'), '矩阵不能带出密钥明文');
+});
+
+// ---------------------------------------------------------------- 时间轴
+
+section('时间轴');
+
+await test('时间轴：所有组件的版本摊成一条线', async () => {
+  await api('POST', '/api/components', { name: 'tl' });
+  await api('PUT', '/api/components/tl/envs/prod', { vars: [V('TL_HOST', '1.1.1.1')] });
+  await api('PUT', '/api/components/tl/envs/prod', { vars: [V('TL_HOST', '2.2.2.2'), V('TL_PORT', '80')] });
+  await api('POST', '/api/components', { name: 'tl2' });
+  await api('PUT', '/api/components/tl2/envs/dev', { vars: [V('X', '1')] });
+
+  const { status, json } = await api('GET', '/api/timeline');
+  assert.equal(status, 200);
+  assert.ok(json.lanes.length >= 2, '每个组件×环境一条泳道');
+  const lane = json.lanes.find((l) => l.slug === 'tl' && l.env === 'prod');
+  assert.ok(lane, '应该有 tl/prod 这条泳道');
+  assert.equal(lane.versions.length, 2, 'tl/prod 记了两版');
+  assert.ok(json.events.length >= 3, '事件流里有全部版本');
+  // 事件必须按时间升序
+  const times = json.events.map((e) => e.at);
+  assert.deepEqual(times, [...times].sort(), '事件流要按时间排序');
