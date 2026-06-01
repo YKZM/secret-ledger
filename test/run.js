@@ -1698,3 +1698,103 @@ await test('时间轴：所有组件的版本摊成一条线', async () => {
   // 事件必须按时间升序
   const times = json.events.map((e) => e.at);
   assert.deepEqual(times, [...times].sort(), '事件流要按时间排序');
+});
+
+await test('时间轴：某个时刻的仓库状态', async () => {
+  const { json } = await api('GET', '/api/timeline');
+  const lane = json.lanes.find((l) => l.slug === 'tl' && l.env === 'prod');
+  const v1 = lane.versions[0];
+  const v2 = lane.versions[lane.versions.length - 1];
+
+  // 恰好在 v1 那一刻：应该是 v1
+  const at1 = await api('GET', '/api/timeline/state?at=' + encodeURIComponent(v1.at));
+  const s1 = at1.json.lanes.find((l) => l.slug === 'tl' && l.env === 'prod');
+  assert.equal(s1.versionId, v1.id, '那一刻应该是第一版');
+
+  // 晚于所有版本：应该是最后一版
+  const at2 = await api('GET', '/api/timeline/state?at=' + encodeURIComponent('2099-01-01T00:00:00.000Z'));
+  const s2 = at2.json.lanes.find((l) => l.slug === 'tl' && l.env === 'prod');
+  assert.equal(s2.versionId, v2.id, '很久以后应该是最后一版');
+
+  // 早于任何版本：那时候它还不存在
+  const at0 = await api('GET', '/api/timeline/state?at=' + encodeURIComponent('2000-01-01T00:00:00.000Z'));
+  const s0 = at0.json.lanes.find((l) => l.slug === 'tl' && l.env === 'prod');
+  assert.equal(s0.versionId, null, '那时候还没有这个组件');
+  assert.equal(s0.existed, false);
+});
+
+await test('时间轴：缺 at 参数要报错', async () => {
+  const { status } = await api('GET', '/api/timeline/state');
+  assert.equal(status, 400);
+});
+
+await test('时间轴：两个时刻之间的全仓库差异', async () => {
+  await api('POST', '/api/components', { name: 'tld' });
+  await api('PUT', '/api/components/tld/envs/prod', { vars: [V('TLD_HOST', '1.1.1.1')] });
+  const hist = await api('GET', '/api/components/tld/envs/prod/versions');
+  const v1 = hist.json.versions[hist.json.versions.length - 1];  // 最早的一版
+  await api('PUT', '/api/components/tld/envs/prod',
+    { vars: [V('TLD_HOST', '2.2.2.2'), V('TLD_USER', 'root')] });
+
+  const { status, json } = await api('GET',
+    `/api/timeline/diff?from=${encodeURIComponent(v1.at)}&to=${encodeURIComponent('2099-01-01T00:00:00.000Z')}`);
+  assert.equal(status, 200);
+  const lane = json.lanes.find((l) => l.slug === 'tld');
+  assert.ok(lane, '差异里要有 tld 这条泳道');
+  const host = lane.rows.find((r) => r.key === 'TLD_HOST');
+  assert.equal(host.kind, 'change');
+  assert.equal(host.from, '1.1.1.1');
+  assert.equal(host.to, '2.2.2.2');
+  const user = lane.rows.find((r) => r.key === 'TLD_USER');
+  assert.equal(user.kind, 'add');
+  assert.ok(json.totals.changed >= 1);
+});
+
+await test('时间轴：差异里绝不含明文', async () => {
+  secrets.set('TLD_PW', 'tl-diff-plain-value');
+  await api('POST', '/api/components', { name: 'tlds' });
+  await api('PUT', '/api/components/tlds/envs/prod', {
+    vars: [V('TLDS_PASSWORD', '@secret:TLD_PW')],
+  });
+  const hist = await api('GET', '/api/components/tlds/envs/prod/versions');
+  const v1 = hist.json.versions[hist.json.versions.length - 1];
+  const { json } = await api('GET',
+    `/api/timeline/diff?from=${encodeURIComponent(v1.at)}&to=${encodeURIComponent('2099-01-01T00:00:00.000Z')}`);
+  assert.ok(!JSON.stringify(json).includes('tl-diff-plain-value'), '差异不能带出密钥明文');
+});
+
+await test('时间轴：响应里绝不含明文', async () => {
+  secrets.set('TLSEC_PW', 'super-secret-value');
+  await api('POST', '/api/components', { name: 'tlsec' });
+  await api('PUT', '/api/components/tlsec/envs/prod', {
+    vars: [V('TLSEC_PASSWORD', '@secret:TLSEC_PW')],
+  });
+  const { json } = await api('GET', '/api/timeline');
+  const raw = JSON.stringify(json);
+  assert.ok(!raw.includes('super-secret-value'), '时间轴不能带出密钥明文');
+});
+
+// ---------------------------------------------------------------- 语义搜索
+
+section('语义搜索');
+
+await test('解析：意图词变成角色过滤', () => {
+  // 光秃秃的「prod」要靠上下文才知道是环境名
+  const q = parseQuery('所有 prod 的密码', { envs: ['prod', 'dev'] });
+  assert.deepEqual(q.roles, ['password']);
+  assert.deepEqual(q.fields.envs, ['prod']);
+  assert.equal(q.terms.length, 0, '「所有」「的」应该被丢掉');
+});
+
+await test('解析：账号是 user 角色，MySQL 是自由词', () => {
+  const q = parseQuery('所有 MySQL 账号');
+  assert.deepEqual(q.roles, ['user']);
+  assert.deepEqual(q.terms, ['mysql']);
+});
+
+await test('解析：显式字段 env:dev / type:db', () => {
+  const q = parseQuery('env:dev type:db');
+  assert.deepEqual(q.fields.envs, ['dev']);
+  assert.deepEqual(q.fields.types, ['db']);
+});
+
