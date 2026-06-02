@@ -1798,3 +1798,103 @@ await test('解析：显式字段 env:dev / type:db', () => {
   assert.deepEqual(q.fields.types, ['db']);
 });
 
+await test('解析：复用和悬空是修饰词', () => {
+  assert.deepEqual(parseQuery('复用的密码').flags, ['reuse']);
+  assert.deepEqual(parseQuery('悬空的密钥').flags, ['dangling']);
+});
+
+await test('角色判断：变量名扮演什么角色', () => {
+  assert.equal(roleOfKey('REDIS_HOST'), 'host');
+  assert.equal(roleOfKey('REDIS_PORT'), 'port');
+  assert.equal(roleOfKey('MYSQL_USER'), 'user');
+  assert.equal(roleOfKey('MYSQL_PASSWORD'), 'password');
+  assert.equal(roleOfKey('REDIS_MAXMEMORY'), null);
+});
+
+await test('过滤：角色 + 自由词 同时生效', () => {
+  const items = [
+    { key: 'MYSQL_USER', component: 'mysql', env: 'prod', role: 'user' },
+    { key: 'MYSQL_PASSWORD', component: 'mysql', env: 'prod', role: 'password' },
+    { key: 'REDIS_USER', component: 'redis', env: 'prod', role: 'user' },
+    { key: 'MYSQL_USER', component: 'mysql', env: 'dev', role: 'user' },
+  ];
+  const hits = applyQuery({
+    query: parseQuery('MySQL 账号'),
+    items,
+  });
+  assert.deepEqual(hits.map((h) => `${h.component}/${h.env}/${h.key}`), [
+    'mysql/prod/MYSQL_USER', 'mysql/dev/MYSQL_USER',
+  ]);
+});
+
+await test('解析：搜完整变量名时不能把它当成角色词', () => {
+  // REDIS_PASSWORD 里含 password，但用户要的是这一个变量，不是「所有密码」
+  const q = parseQuery('REDIS_PASSWORD');
+  assert.deepEqual(q.roles, [], '完整变量名不该被当成角色');
+  assert.deepEqual(q.terms, ['redis_password']);
+  // 而单独一个 password 就是角色
+  assert.deepEqual(parseQuery('password').roles, ['password']);
+});
+
+await test('过滤：修饰词真的在过滤（曾经写成内层 continue，等于没过滤）', () => {
+  const items = [
+    { key: 'A_PASSWORD', role: 'password' },
+    { key: 'B_PASSWORD', role: 'password' },
+  ];
+  const hits = applyQuery({
+    query: parseQuery('复用的密码'),
+    items,
+    flags: { reusedKeys: new Set(['A_PASSWORD']) },
+  });
+  assert.deepEqual(hits.map((h) => h.key), ['A_PASSWORD']);
+});
+
+await test('API：搜「所有 prod 的密码」只给 prod 的密码', async () => {
+  await api('POST', '/api/components', { name: 'sem' });
+  await api('PUT', '/api/components/sem/envs/prod', {
+    vars: [V('SEM_HOST', '10.0.0.1'), V('SEM_USER', 'app'), V('SEM_PASSWORD', '@secret:SEM_PW')],
+  });
+  await api('PUT', '/api/components/sem/envs/dev', {
+    vars: [V('SEM_HOST', '127.0.0.1'), V('SEM_USER', 'app'), V('SEM_PASSWORD', '@secret:SEM_PW')],
+  });
+  const { status, json } = await api('GET', '/api/search?q=' + encodeURIComponent('所有 prod 的密码'));
+  assert.equal(status, 200);
+  const keys = json.vars.map((v) => `${v.component}/${v.env}/${v.key}`);
+  assert.ok(keys.includes('sem/prod/SEM_PASSWORD'));
+  assert.ok(!keys.includes('sem/dev/SEM_PASSWORD'), 'dev 的不该混进来');
+  assert.ok(!keys.some((k) => k.endsWith('SEM_HOST')), '地址不该混进来');
+  assert.ok(!JSON.stringify(json).includes('SEM_PW_VALUE'), '不该有明文');
+});
+
+await test('API：搜「悬空的密钥」能找出引用了不存在的密钥', async () => {
+  // 先把 SEM_PW 这个密钥真的建出来（这样它就不是悬空的）
+  await api('PATCH', '/api/components/sem/envs/prod', {
+    key: 'SEM_PASSWORD', value: 'real-pw', secret: true, secretRef: 'SEM_PW',
+  });
+  // 悬空引用只能靠「.env 里写了引用、但密钥文件里没有」造出来 ——
+  // 走接口写密钥的话，接口会顺手把密钥建出来，那就不是悬空了。
+  const compDir = path.join(config.storeDir, 'sem');
+  fs.mkdirSync(path.join(compDir, 'envs'), { recursive: true });
+  fs.writeFileSync(path.join(compDir, 'envs', 'prod.env'),
+    'SEM_HOST=10.0.0.1\nSEM_PASSWORD=@secret:SEM_PW\nSEM_DANGLING_SECRET=@secret:NO_SUCH_SECRET\n');
+  const { json } = await api('GET', '/api/search?q=' + encodeURIComponent('悬空的密钥'));
+  const keys = json.vars.map((v) => v.key);
+  assert.ok(keys.includes('SEM_DANGLING_SECRET'), `应该找到悬空引用，实际: ${keys.join(',')}`);
+  assert.ok(!keys.includes('SEM_PASSWORD'), '正常的不该被当成悬空');
+});
+
+await test('API：搜「所有 MySQL 账号」按组件名过滤', async () => {
+  await api('POST', '/api/components', { name: 'mysql' });
+  await api('PUT', '/api/components/mysql/envs/prod', {
+    vars: [V('MYSQL_USER', 'root'), V('MYSQL_PASSWORD', '@secret:MYSQL_PW')],
+  });
+  const { json } = await api('GET', '/api/search?q=' + encodeURIComponent('所有 MySQL 账号'));
+  const keys = json.vars.map((v) => v.key);
+  assert.ok(keys.includes('MYSQL_USER'));
+  assert.ok(!keys.includes('SEM_USER'), '别的组件的账号不该混进来');
+});
+
+await test('API：搜完整变量名只给那一个变量', async () => {
+  const { json } = await api('GET', '/api/search?q=' + encodeURIComponent('SEM_HOST'));
+  const keys = json.vars.map((v) => v.key);
+  assert.ok(keys.includes('SEM_HOST'));
