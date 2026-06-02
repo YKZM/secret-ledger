@@ -1898,3 +1898,103 @@ await test('API：搜完整变量名只给那一个变量', async () => {
   const { json } = await api('GET', '/api/search?q=' + encodeURIComponent('SEM_HOST'));
   const keys = json.vars.map((v) => v.key);
   assert.ok(keys.includes('SEM_HOST'));
+  assert.ok(!keys.includes('SEM_PASSWORD'), '密码不该被拖进来');
+  assert.ok(!keys.includes('SEM_USER'), '账号不该被拖进来');
+});
+
+// ---------------------------------------------------------------- 变量生命线
+
+section('变量生命线：一个变量的出生、变化、消失');
+
+/** 从生命线响应里挑一条泳道（组件 × 环境）。 */
+function laneOf(json, slug, env) {
+  return json.lanes.find((l) => l.slug === slug && l.env === env);
+}
+
+await test('生命线：先搭两个组件、三个环境', async () => {
+  await api('POST', '/api/components', { name: 'llbase' });
+  await api('PUT', '/api/components/llbase/envs/prod', {
+    vars: [V('LLBASE_HOST', '10.0.0.1'), V('LLBASE_PORT', '8080')],
+  });
+  await api('PUT', '/api/components/llbase/envs/dev', {
+    vars: [V('LLBASE_HOST', '127.0.0.1'), V('LLBASE_PORT', '8080')],
+  });
+
+  // 密钥变量：值进密钥后端，env 里只留引用
+  secrets.set('LLROT_PW', 'llrot-pw-1');
+  await api('POST', '/api/components', { name: 'llrot' });
+  await api('PUT', '/api/components/llrot/envs/prod', {
+    vars: [V('LLROT_HOST', '10.2.0.1'), { key: 'LLROT_PASSWORD', value: '@secret:LLROT_PW' }],
+  });
+
+  const { status, json } = await api('GET', '/api/components/llrot/envs/prod');
+  assert.equal(status, 200);
+  assert.equal(json.vars.find((v) => v.key === 'LLROT_PASSWORD').secretRef, 'LLROT_PW');
+  assert.equal(secrets.get('LLROT_PW'), 'llrot-pw-1');
+});
+
+await test('生命线清单：变量名、出现在几个实例、是不是密钥', async () => {
+  const { status, json } = await api('GET', '/api/lifeline/keys');
+  assert.equal(status, 200);
+  assert.ok(Array.isArray(json.keys));
+  assert.equal(json.truncated, json.total > 300, '截断标记要跟总数对上');
+
+  const byKey = Object.fromEntries(json.keys.map((k) => [k.key, k]));
+  assert.ok(byKey.LLBASE_HOST, '清单里要有 LLBASE_HOST');
+  assert.equal(byKey.LLBASE_HOST.instances, 2, 'prod + dev 两个实例');
+  assert.equal(byKey.LLBASE_HOST.components, 1);
+  assert.equal(byKey.LLBASE_HOST.envs, 2);
+  assert.equal(byKey.LLBASE_HOST.secret, false, '明文变量不是密钥');
+
+  assert.equal(byKey.LLROT_PASSWORD.instances, 1);
+  assert.equal(byKey.LLROT_PASSWORD.components, 1);
+  assert.equal(byKey.LLROT_PASSWORD.secret, true, '引用了密钥就算密钥变量');
+
+  // 老组件也算进去 —— 清单是全仓库的
+  assert.equal(byKey.REDIS_PASSWORD.instances, 2);
+  assert.equal(byKey.REDIS_PASSWORD.secret, true);
+});
+
+await test('生命线清单：?q= 能按变量名过滤', async () => {
+  const { status, json } = await api('GET', '/api/lifeline/keys?q=llbase');
+  assert.equal(status, 200);
+  assert.equal(json.total, 2);
+  assert.deepEqual(json.keys.map((k) => k.key).sort(), ['LLBASE_HOST', 'LLBASE_PORT']);
+
+  const one = await api('GET', '/api/lifeline/keys?q=LLBASE_HOST');
+  assert.equal(one.json.total, 1);
+  assert.equal(one.json.keys[0].key, 'LLBASE_HOST');
+
+  const none = await api('GET', '/api/lifeline/keys?q=根本没有这个变量');
+  assert.equal(none.json.total, 0);
+  assert.deepEqual(none.json.keys, []);
+});
+
+await test('生命线：变量的出生是一条 add 事件，指向第一版', async () => {
+  const { status, json } = await api('GET', '/api/lifeline/LLBASE_HOST');
+  assert.equal(status, 200);
+  assert.equal(json.key, 'LLBASE_HOST');
+
+  const lane = laneOf(json, 'llbase', 'prod');
+  assert.ok(lane, 'llbase/prod 这条泳道要在');
+  assert.equal(lane.present, true);
+  assert.equal(lane.isSecret, false);
+  assert.equal(lane.value, '10.0.0.1');
+  assert.equal(lane.slug, 'llbase');
+  assert.equal(lane.env, 'prod');
+  assert.equal(lane.versions, 1);
+  assert.equal(lane.scanned, 1);
+  assert.equal(lane.truncated, false);
+
+  const add = lane.events.find((e) => e.op === 'add');
+  assert.ok(add, '要有 add 事件，实际: ' + JSON.stringify(lane.events.map((e) => e.op)));
+  assert.equal(add.version, 'v1', '出生就在第一版');
+  assert.equal(add.live, false);
+  assert.ok(add.at, '进了历史的事件要有时间');
+
+  // 时间要跟版本列表里那一版对得上
+  const vers = await api('GET', '/api/components/llbase/envs/prod/versions');
+  const v1 = vers.json.versions.find((v) => v.id === 'v1');
+  assert.ok(v1);
+  assert.equal(add.at, v1.at);
+  assert.equal(lane.firstSeen, v1.at);
