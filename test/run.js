@@ -1998,3 +1998,103 @@ await test('生命线：变量的出生是一条 add 事件，指向第一版', 
   assert.ok(v1);
   assert.equal(add.at, v1.at);
   assert.equal(lane.firstSeen, v1.at);
+});
+
+await test('生命线：改值是一条 set 事件，from/to 是新旧明文', async () => {
+  await api('PATCH', '/api/components/llbase/envs/prod', { key: 'LLBASE_HOST', value: '10.0.0.9' });
+
+  const { json } = await api('GET', '/api/lifeline/LLBASE_HOST');
+  const lane = laneOf(json, 'llbase', 'prod');
+  const set = lane.events.find((e) => e.op === 'set');
+  assert.ok(set, '要有 set 事件，实际: ' + JSON.stringify(lane.events.map((e) => e.op)));
+  assert.equal(set.version, 'v2');
+  assert.equal(set.live, false);
+  assert.equal(set.from, '10.0.0.1');
+  assert.equal(set.to, '10.0.0.9');
+  assert.equal(set.isSecret, false);
+  assert.equal(set.rotated, false, '明文改值不是轮换');
+  assert.equal(set.fromRef, null);
+  assert.equal(set.toRef, null);
+
+  // 当前值也跟着变
+  assert.equal(lane.value, '10.0.0.9');
+  const vers = await api('GET', '/api/components/llbase/envs/prod/versions');
+  const v2 = vers.json.versions.find((v) => v.id === 'v2');
+  assert.equal(set.at, v2.at);
+  assert.equal(lane.lastChange, v2.at);
+
+  // 另一个实例没动过 → 它只有一条 add
+  const dev = laneOf(json, 'llbase', 'dev');
+  assert.deepEqual(dev.events.map((e) => e.op), ['add']);
+  assert.equal(json.summary.changes, 1, '整个仓库里这个变量只改过一次');
+  assert.equal(json.summary.rotations, 0);
+});
+
+await test('生命线：删掉变量是一条 del 事件', async () => {
+  await api('DELETE', '/api/components/llbase/envs/dev/vars/LLBASE_PORT');
+
+  const { json } = await api('GET', '/api/lifeline/LLBASE_PORT');
+  const lane = laneOf(json, 'llbase', 'dev');
+  assert.ok(lane);
+  assert.equal(lane.present, false, '现在这个实例里已经没有了');
+  assert.deepEqual(lane.events.map((e) => e.op), ['add', 'del'], '先出生，后消失');
+
+  const del = lane.events[1];
+  assert.equal(del.version, 'v2');
+  assert.equal(del.live, false);
+  assert.equal(del.from, '8080', '删之前那个值还在');
+  assert.equal(del.to, null);
+  assert.ok(del.at);
+});
+
+await test('生命线：删干净的变量，历史上还能看到 del', async () => {
+  await api('POST', '/api/components', { name: 'lldel' });
+  await api('PUT', '/api/components/lldel/envs/prod', { vars: [V('LLDEL_ONLY', 'x')] });
+  await api('DELETE', '/api/components/lldel/envs/prod/vars/LLDEL_ONLY');
+
+  const { status, json } = await api('GET', '/api/lifeline/LLDEL_ONLY');
+  assert.equal(status, 200);
+  const lane = laneOf(json, 'lldel', 'prod');
+  assert.ok(lane);
+  assert.equal(lane.present, false);
+  assert.deepEqual(lane.events.map((e) => e.op), ['add', 'del']);
+  assert.equal(lane.events[0].version, 'v1');
+  assert.equal(lane.events[1].version, 'v2');
+
+  // 清单里**仍然查得到**它 —— 只是标成「已删除」。
+  // 「这个变量我以前配过，什么时候删的？」这个问题，
+  // 得先能搜到名字才答得上来，所以清单不能只列现存的。
+  const keys = await api('GET', '/api/lifeline/keys?q=LLDEL_ONLY');
+  assert.equal(keys.json.total, 1);
+  assert.equal(keys.json.keys[0].key, 'LLDEL_ONLY');
+  assert.equal(keys.json.keys[0].instances, 0);
+  assert.equal(keys.json.keys[0].gone, true);
+});
+
+await test('生命线：密码轮换是一条 rotate 事件（.env 那行没变，真实值变了）', async () => {
+  // 先把密钥真的换成一个新值 —— .env 里那行一个字都没动
+  secrets.set('LLROT_PW', 'llrot-pw-2');
+  assert.equal(secrets.get('LLROT_PW'), 'llrot-pw-2');
+  // 再改一次环境 → 记一版，secrets-history 里存下这一刻的密码
+  await api('PATCH', '/api/components/llrot/envs/prod', { key: 'LLROT_HOST', value: '10.2.0.2' });
+
+  const { status, json, text } = await api('GET', '/api/lifeline/LLROT_PASSWORD');
+  assert.equal(status, 200);
+  const lane = laneOf(json, 'llrot', 'prod');
+  assert.ok(lane);
+  assert.equal(lane.isSecret, true);
+  assert.equal(lane.secretRef, 'LLROT_PW');
+  assert.equal(lane.value, null, '密钥不给明文');
+  assert.equal(lane.groupResolved, true, '这个密钥解算得出来');
+
+  const rot = lane.events.find((e) => e.op === 'rotate');
+  assert.ok(rot, '要有 rotate 事件，实际: ' + JSON.stringify(lane.events.map((e) => e.op)));
+  assert.equal(rot.version, 'v2');
+  assert.equal(rot.live, false);
+  assert.equal(rot.rotated, true);
+  assert.equal(rot.fromRef, 'LLROT_PW');
+  assert.equal(rot.toRef, 'LLROT_PW', '引用名没变 —— 变的是它背后的真实密码');
+  assert.equal(rot.from, null, '密钥不给明文');
+  assert.equal(rot.to, null);
+  assert.equal(rot.isSecret, true);
+  assert.equal(json.summary.rotations, 1);
