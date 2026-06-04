@@ -2198,3 +2198,103 @@ await test('生命线：直接改磁盘上的 .env → live 事件（还没进�
   assert.equal(live.at, null, '还没进历史 → 没有时间');
   assert.equal(live.version, null);
   assert.equal(live.op, 'set');
+  assert.equal(live.from, '1');
+  assert.equal(live.to, '9');
+  assert.equal(live.action, 'live');
+  assert.equal(lane.value, '9', '当前值读的是磁盘上的');
+
+  // 直接加出来的新变量 → live 的 add
+  const born = await api('GET', '/api/lifeline/LLLIVE_B');
+  const lane2 = laneOf(born.json, 'lllive', 'prod');
+  const liveAdd = lane2.events.find((e) => e.live);
+  assert.ok(liveAdd, '新加的变量也要有 live 事件');
+  assert.equal(liveAdd.op, 'add');
+  assert.equal(liveAdd.to, '2');
+  assert.equal(liveAdd.at, null);
+});
+
+await test('生命线：响应里绝不含密钥明文', async () => {
+  const list = await api('GET', '/api/lifeline/keys');
+  assert.ok(!list.text.includes('s3cr3t-redis-pw'));
+  assert.ok(!list.text.includes('another-secret'));
+
+  for (const key of ['LLROT_PASSWORD', 'REDIS_PASSWORD', 'CRED_PASSWORD']) {
+    const { text } = await api('GET', `/api/lifeline/${key}`);
+    assert.ok(!text.includes('s3cr3t-redis-pw'), `${key} 响应里不能有密钥明文`);
+    assert.ok(!text.includes('another-secret'), `${key} 响应里不能有密钥明文`);
+    assert.ok(!text.includes('brand-new-pw'), `${key} 响应里不能有密钥明文`);
+    assert.ok(!text.includes('llrot-pw-1'), `${key} 响应里不能有密钥明文`);
+    assert.ok(!text.includes('llrot-pw-2'), `${key} 响应里不能有密钥明文`);
+    assert.ok(!text.includes('cred-pw-1'), `${key} 响应里不能有密钥明文`);
+  }
+});
+
+
+// ---------------------------------------------------------------- 变量矩阵
+
+section('变量矩阵：所有变量 × 所有环境');
+
+/**
+ * 矩阵这一套最容易搞错的地方是**分母**。
+ *
+ * 朴素做法是「这个环境里存在几个组件」—— 那是错的：
+ *   `MYSQL_HOST` 在 dev 只有 MySQL 有，Redis 压根不该有它。
+ *   按朴素分母算，dev 那一格就是「一部分有」，整张矩阵全是黄格子。
+ *
+ * 正确的分母是「**这个变量的归属组件**」：
+ *   归属组件 = 至少在某一个环境里有这个变量的组件。
+ *   某个环境 E 的分母 = 归属组件里**恰好有 E 这个环境**的那些。
+ *
+ * 所以下面这组组件是精心摆的：
+ *   vmown   (dev, prod)  —— 变量的主人
+ *   vmother (prod)       —— 有 prod，但压根不归它管
+ *   vmpair  (dev, prod)
+ *   vmpair2 (dev, prod)
+ *   vmsec   (dev, prod)
+ *   vmstage (qa)         —— 独占一个谁都没有的环境
+ */
+
+/** 从矩阵响应里挑一行（一个变量）。 */
+function matrixRow(json, key) {
+  return json.rows.find((r) => r.key === key);
+}
+
+/** 造一个组件：名字 + 类型 + 各环境的变量表。 */
+async function mkComp(name, type, envs) {
+  const c = await api('POST', '/api/components', { name, type });
+  assert.equal(c.status, 200);
+  for (const [env, vars] of Object.entries(envs)) {
+    const r = await api('PUT', `/api/components/${name}/envs/${env}`, { vars });
+    assert.equal(r.status, 200, `${name}/${env} 写不进去`);
+  }
+}
+
+await test('矩阵：搭几个组件 —— 变量归谁，决定了谁算缺口', async () => {
+  secrets.set('VMM_PW', 'vmm-plain-pw-1');
+
+  // 变量的主人：有 dev 和 prod，但只在 dev 上配了 VMM_DEVONLY
+  await mkComp('vmown', 'db', {
+    dev: [V('VMM_DEVONLY', '1'), V('VMM_BOTH', 'vm-both-plain'), V('VMM_PAIR', '100')],
+    prod: [V('VMM_BOTH', 'vm-both-plain')],
+  });
+
+  // 有 prod，但没有 dev —— 它不归 VMM_DEVONLY 管
+  await mkComp('vmother', 'cache', {
+    prod: [V('VMM_BOTH', 'vm-both-plain'), V('VMM_ONLY', 'vm-only-plain')],
+  });
+
+  // 两个组件在 dev/prod 上都有 VMM_SHARED，但值各不相同
+  await mkComp('vmpair', 'db', {
+    dev: [V('VMM_PAIR', '200'), { key: 'VMM_SECRET', value: '@secret:VMM_PW' }, V('VMM_SHARED', 'pair-dev')],
+    prod: [V('VMM_PAIR', '300'), V('VMM_SHARED', 'pair-prod')],
+  });
+  await mkComp('vmpair2', 'db', {
+    dev: [V('VMM_PAIR', '400'), V('VMM_SHARED', 'pair2-dev')],
+    prod: [V('VMM_PAIR', '500'), V('VMM_SHARED', 'pair2-prod')],
+  });
+
+  // 密钥
+  await mkComp('vmsec', 'mq', {
+    dev: [{ key: 'VMM_SECRET', value: '@secret:VMM_PW' }, { key: 'VMM_SECSHARED', value: '@secret:VMM_PW' }],
+    prod: [{ key: 'VMM_SECSHARED', value: '@secret:VMM_PW' }],
+  });
