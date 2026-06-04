@@ -2098,3 +2098,103 @@ await test('生命线：密码轮换是一条 rotate 事件（.env 那行没变�
   assert.equal(rot.to, null);
   assert.equal(rot.isSecret, true);
   assert.equal(json.summary.rotations, 1);
+  assert.equal(json.summary.changes, 1);
+
+  // 轮换的两个真实密码都不能出现在响应里
+  assert.ok(!text.includes('llrot-pw-1'));
+  assert.ok(!text.includes('llrot-pw-2'));
+});
+
+await test('生命线：同名变量在两个实例里值不同 → 分组号不同', async () => {
+  await api('POST', '/api/components', { name: 'lldiv' });
+  await api('PUT', '/api/components/lldiv/envs/prod', { vars: [V('LLDIV_VALUE', 'aaa')] });
+  await api('PUT', '/api/components/lldiv/envs/dev', { vars: [V('LLDIV_VALUE', 'bbb')] });
+
+  const { status, json } = await api('GET', '/api/lifeline/LLDIV_VALUE');
+  assert.equal(status, 200);
+  const rows = json.now.filter((r) => r.present);
+  assert.equal(rows.length, 2, '这个变量只在两个实例里存在');
+  const prod = rows.find((r) => r.slug === 'lldiv' && r.env === 'prod');
+  const dev = rows.find((r) => r.slug === 'lldiv' && r.env === 'dev');
+  assert.equal(prod.value, 'aaa');
+  assert.equal(dev.value, 'bbb');
+  assert.equal(typeof prod.group, 'number');
+  assert.notEqual(prod.group, dev.group, '值不同 → 分组号必须不同');
+
+  assert.equal(json.summary.groups, 2, '两个实例 = 两个值 = 两组');
+  assert.equal(json.summary.present, 2);
+  assert.equal(json.groups, 2);
+  // 同一个组件的 dev 和 prod 值不一样是**正常**的 —— 不该报成冲突
+  assert.equal(json.summary.divergent, false, 'dev 本来就该跟 prod 不一样');
+  assert.deepEqual(json.summary.clashes, []);
+});
+
+await test('生命线：同一个环境里两个组件撞名且值不同 → 报成冲突', async () => {
+  await api('POST', '/api/components', { name: 'llclash-a' });
+  await api('PUT', '/api/components/llclash-a/envs/prod', { vars: [V('LLCLASH_VALUE', 'x')] });
+  await api('POST', '/api/components', { name: 'llclash-b' });
+  await api('PUT', '/api/components/llclash-b/envs/prod', { vars: [V('LLCLASH_VALUE', 'y')] });
+
+  const { status, json } = await api('GET', '/api/lifeline/LLCLASH_VALUE');
+  assert.equal(status, 200);
+  const rows = json.now.filter((r) => r.present);
+  assert.equal(rows.length, 2);
+  assert.notEqual(rows[0].group, rows[1].group, '同一个环境里值不同 → 分组号不同');
+
+  assert.equal(json.summary.groups, 2);
+  assert.equal(json.summary.divergent, true, '跨组件撞名要报出来');
+  assert.equal(json.summary.clashes.length, 1);
+  const clash = json.summary.clashes[0];
+  assert.equal(clash.env, 'prod');
+  assert.equal(clash.groups, 2);
+  const slugs = clash.components.map((c) => c.slug).sort();
+  assert.deepEqual(slugs, ['llclash-a', 'llclash-b']);
+});
+
+await test('生命线：只在部分实例里有的变量，别的实例标成缺失', async () => {
+  const { json } = await api('GET', '/api/lifeline/LLBASE_PORT');
+  const prod = json.now.find((r) => r.slug === 'llbase' && r.env === 'prod');
+  const dev = json.now.find((r) => r.slug === 'llbase' && r.env === 'dev');
+  assert.equal(prod.present, true);
+  assert.equal(prod.value, '8080');
+  assert.equal(dev.present, false, 'dev 里已经被删了');
+  assert.equal(dev.value, null);
+  assert.equal(dev.group, null);
+
+  // 计数要跟 now 里的行数对得上
+  assert.equal(json.summary.present, json.now.filter((r) => r.present).length);
+  assert.equal(json.summary.absent, json.now.filter((r) => !r.present).length);
+  assert.equal(json.summary.absent, json.summary.lanes - json.summary.present);
+});
+
+await test('生命线：查一个根本不存在的变量不会崩', async () => {
+  const { status, json } = await api('GET', '/api/lifeline/NO_SUCH_VARIABLE_XYZ');
+  assert.equal(status, 200);
+  assert.equal(json.key, 'NO_SUCH_VARIABLE_XYZ');
+  assert.ok(json.lanes.length > 0, '其它实例的泳道还是要给出来');
+  assert.ok(json.lanes.every((l) => l.present === false));
+  assert.ok(json.lanes.every((l) => l.events.length === 0));
+  assert.equal(json.summary.present, 0);
+  assert.equal(json.summary.events, 0);
+  assert.equal(json.summary.changes, 0);
+  assert.equal(json.summary.rotations, 0);
+  assert.equal(json.summary.groups, 0);
+  assert.equal(json.summary.divergent, false);
+  assert.equal(json.now.filter((r) => r.present).length, 0);
+});
+
+await test('生命线：直接改磁盘上的 .env → live 事件（还没进历史）', async () => {
+  await api('POST', '/api/components', { name: 'lllive' });
+  await api('PUT', '/api/components/lllive/envs/prod', { vars: [V('LLLIVE_A', '1')] });
+
+  // 绕过接口，直接改文件
+  fs.writeFileSync(store.get('lllive').envPath('prod'), 'LLLIVE_A=9\nLLLIVE_B=2\n');
+
+  const { json } = await api('GET', '/api/lifeline/LLLIVE_A');
+  const lane = laneOf(json, 'lllive', 'prod');
+  assert.ok(lane);
+  const live = lane.events.find((e) => e.live);
+  assert.ok(live, '要有 live 事件，实际: ' + JSON.stringify(lane.events));
+  assert.equal(live.at, null, '还没进历史 → 没有时间');
+  assert.equal(live.version, null);
+  assert.equal(live.op, 'set');
