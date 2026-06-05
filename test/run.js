@@ -2298,3 +2298,103 @@ await test('矩阵：搭几个组件 —— 变量归谁，决定了谁算缺口
     dev: [{ key: 'VMM_SECRET', value: '@secret:VMM_PW' }, { key: 'VMM_SECSHARED', value: '@secret:VMM_PW' }],
     prod: [{ key: 'VMM_SECSHARED', value: '@secret:VMM_PW' }],
   });
+
+  // 独占一个别人都没有的环境
+  await mkComp('vmstage', 'web', {
+    qa: [V('VMM_STAGEONLY', 'vm-stage-plain')],
+  });
+
+  // 「到处都齐、但同时有缺口」的变量 ——
+  // 只有这种变量才能把 summary.everywhere 的两种算法区分开：
+  //   gaps === 0 && envs === 全部环境数   vs   envs === 全部环境数
+  // vmall2 在**每一个**环境里都配了 VMM_EVERYWHERE（所以它到处都出现），
+  // vmpart2 有 dev/prod —— 但只在 dev 配了 VMM_EVERYWHERE，
+  // 所以它在 prod 上是**真缺口**（它既然是归属组件，就归它管）。
+  const base = await api('GET', '/api/varmatrix');
+  await mkComp('vmall2', 'web', Object.fromEntries(
+    base.json.envs.map((e) => [e, [V('VMM_EVERYWHERE', 'vm-everywhere-plain')]])));
+  await mkComp('vmpart2', 'web', {
+    dev: [V('VMP2_MARK', 'vm-part2-plain'), V('VMM_EVERYWHERE', 'vm-everywhere-plain')],
+    prod: [V('VMP2_MARK', 'vm-part2-plain')],
+  });
+
+  const { status, json } = await api('GET', '/api/varmatrix');
+  assert.equal(status, 200);
+  const own = json.components.find((c) => c.slug === 'vmown');
+  const other = json.components.find((c) => c.slug === 'vmother');
+  assert.deepEqual(own.envs, ['dev', 'prod']);
+  assert.deepEqual(other.envs, ['prod'], 'vmother 压根没有 dev');
+  assert.equal(own.type, 'db');
+  assert.equal(other.name, 'vmother');
+});
+
+await test('矩阵：分母只算归属组件 —— 不归它管的组件不算缺口', async () => {
+  const { json } = await api('GET', '/api/varmatrix');
+  const row = matrixRow(json, 'VMM_DEVONLY');
+  assert.ok(row, '要有 VMM_DEVONLY 这一行');
+
+  // 归属组件只有 vmown —— vmother 压根不归它管
+  assert.equal(row.components, 1);
+  assert.deepEqual(row.envList, ['dev']);
+
+  // dev：配了，不是缺口
+  assert.equal(row.cells.dev.relevant, 1);
+  assert.equal(row.cells.dev.present, 1);
+  assert.deepEqual(row.cells.dev.missing, []);
+
+  // prod：vmown 有 prod 却没配 → 这是真缺口
+  assert.equal(row.cells.prod.relevant, 1, '分母里只有归属组件 vmown');
+  assert.equal(row.cells.prod.present, 0);
+  assert.equal(row.cells.prod.missing.length, 1);
+  assert.equal(row.cells.prod.missing[0].slug, 'vmown');
+  assert.equal(row.cells.prod.missing[0].name, 'vmown');
+
+  // vmother 有 prod —— 但它不是 VMM_DEVONLY 的归属组件，不该被算成缺口
+  assert.ok(!row.cells.prod.missing.some((m) => m.slug === 'vmother'),
+    '不归它管的组件不算缺口');
+
+  assert.equal(row.gaps, 1, '整个变量只有一个缺口');
+  assert.equal(row.denom, 2, 'dev + prod 两个格子进分母');
+});
+
+await test('矩阵：真缺口 —— 组件有这个环境却没配这个变量', async () => {
+  const { json } = await api('GET', '/api/varmatrix');
+
+  const devonly = matrixRow(json, 'VMM_DEVONLY');
+  assert.equal(devonly.cells.dev.present, 1, 'dev 上配了');
+  assert.equal(devonly.cells.dev.missing.length, 0, 'dev 上没缺口');
+  assert.equal(devonly.cells.prod.present, 0, 'prod 上没配');
+  assert.equal(devonly.cells.prod.missing.length, 1, 'prod 上缺一个');
+  assert.equal(devonly.gaps, 1);
+
+  // VMM_PAIR：dev 上三个组件都有，prod 上 vmown 没配 → 缺一个
+  const pair = matrixRow(json, 'VMM_PAIR');
+  assert.equal(pair.cells.dev.relevant, 3);
+  assert.equal(pair.cells.dev.present, 3);
+  assert.deepEqual(pair.cells.dev.missing, []);
+  assert.equal(pair.cells.prod.relevant, 3);
+  assert.equal(pair.cells.prod.present, 2);
+  assert.equal(pair.cells.prod.missing.length, 1);
+  assert.equal(pair.cells.prod.missing[0].slug, 'vmown');
+  assert.equal(pair.gaps, 1);
+  assert.equal(pair.denom, 6);
+  assert.equal(pair.instances, 5);
+  assert.equal(pair.components, 3);
+  assert.deepEqual(pair.envList, ['dev', 'prod']);
+});
+
+await test('矩阵：分母为零的格子不是缺口，是「—」', async () => {
+  const { json } = await api('GET', '/api/varmatrix');
+
+  // VMM_ONLY 只在 vmother/prod —— vmother 没有 dev，dev 这一格分母是 0
+  const only = matrixRow(json, 'VMM_ONLY');
+  assert.equal(only.cells.dev.relevant, 0);
+  assert.equal(only.cells.dev.present, 0);
+  assert.deepEqual(only.cells.dev.missing, [], '没有归属组件 → 这一格不是缺口');
+
+  // vmown 没有 qa 环境
+  const devonly = matrixRow(json, 'VMM_DEVONLY');
+  assert.equal(devonly.cells.qa.relevant, 0);
+  assert.equal(devonly.cells.qa.present, 0);
+  assert.deepEqual(devonly.cells.qa.missing, []);
+
