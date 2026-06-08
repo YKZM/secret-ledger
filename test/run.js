@@ -2498,3 +2498,103 @@ await test('矩阵：行按缺口数降序排', async () => {
   }
 
   // 缺口最多的排最前
+  assert.equal(mine[0].key, 'VMM_SECRET');
+  assert.equal(mine[0].gaps, 2);
+});
+
+await test('矩阵：summary 的计数跟行对得上', async () => {
+  const { json } = await api('GET', '/api/varmatrix');
+  assert.equal(json.summary.vars, json.rows.length);
+  assert.equal(json.summary.envs, json.envs.length);
+  assert.equal(json.summary.components, json.components.length);
+  assert.equal(json.summary.withGaps, json.rows.filter((r) => r.gaps > 0).length);
+  assert.equal(json.summary.onlyOneEnv, json.rows.filter((r) => r.envs === 1).length);
+  assert.equal(json.summary.everywhere,
+    json.rows.filter((r) => r.gaps === 0 && r.envs === json.envs.length).length);
+  assert.equal(json.summary.secrets, json.rows.filter((r) => r.secret).length);
+
+  // 只在一个环境出现、但同时有缺口的变量，也算进 onlyOneEnv
+  const devonly = matrixRow(json, 'VMM_DEVONLY');
+  assert.equal(devonly.envs, 1);
+  assert.ok(devonly.gaps > 0, '前提：它既只在一个环境出现，又有缺口');
+  assert.ok(json.summary.onlyOneEnv >= 1);
+  assert.ok(json.summary.withGaps >= 1);
+
+  // 「到处都齐」= 每个环境都有、而且**一个缺口都没有**。
+  // VMM_EVERYWHERE 出现在每一个环境里，但 vmpart2 在 dev/prod 上缺它 ——
+  // 所以它不算「到处都齐」。
+  const every = matrixRow(json, 'VMM_EVERYWHERE');
+  assert.ok(every, '要有 VMM_EVERYWHERE 这一行');
+  assert.equal(every.envs, json.envs.length, '前提：它在每一个环境里都出现');
+  assert.ok(every.gaps > 0, '前提：它同时有缺口');
+  const everywhere = json.rows.filter((r) => r.gaps === 0 && r.envs === json.envs.length);
+  assert.ok(!everywhere.some((r) => r.key === 'VMM_EVERYWHERE'),
+    '有缺口的变量不算「到处都齐」');
+  assert.equal(json.summary.everywhere, everywhere.length);
+});
+
+await test('矩阵：响应里绝不含密钥明文', async () => {
+  const { text } = await api('GET', '/api/varmatrix');
+  // 我自己造的密钥
+  assert.ok(!text.includes('vmm-plain-pw-1'));
+  // 仓库里现存的密钥值（当下真实存在的那几个）
+  assert.ok(!text.includes('brand-new-pw'), 'REDIS_PASSWORD 的明文不能出现');
+  assert.ok(!text.includes('another-secret'), 'KAFKA_SASL_PASSWORD 的明文不能出现');
+  assert.ok(!text.includes('cred-pw-1'), 'CRED_PASSWORD 的明文不能出现');
+  assert.ok(!text.includes('llrot-pw-2'), 'LLROT_PW 的明文不能出现');
+});
+
+// ---------------------------------------------------------------- 自上次以来
+
+section('自上次以来：我上次看到哪儿了');
+
+/** 打卡点文件在哪。 */
+const seenFile = path.join(root, '.mw', 'seen.json');
+
+/** 睡一会儿 —— 保证两个打卡点落在不同的毫秒上。 */
+const tick = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/**
+ * 把工作副本跟最后一版对齐。
+ *
+ * 「自上次以来」的起点是**最后一版快照**，不是打卡那一刻的工作副本。
+ * 所以工作副本比最后一版脏的实例，打完卡也会被算成「变了」——
+ * 哪怕那个脏是在打卡**之前**就有的。
+ *
+ * 别的用例正好留了不少这种痕迹（绕过接口直接改了磁盘上的 .env、
+ * 密钥在版本之外被换过）。为了让这一节测的是「打卡之后变了没有」，
+ * 而不是「仓库历史上脏不脏」，先把它们对齐。
+ */
+function syncWorkCopies() {
+  let n = 0;
+  for (const c of store.list()) {
+    for (const env of c.envNames()) {
+      const vars = c.readEnv(env);
+      history.record({
+        slug: c.slug, env,
+        action: 'sync',
+        summary: '对齐工作副本',
+        content: fs.readFileSync(c.envPath(env), 'utf8'),
+        varsBefore: vars,
+        varsAfter: vars,
+      });
+      n += 1;
+    }
+  }
+  return n;
+}
+
+await test('自上次以来：先搭两个组件', async () => {
+  secrets.set('SEEN_PW', 'seen-pw-1');
+  assert.equal(secrets.get('SEEN_PW'), 'seen-pw-1');
+
+  const mk = async (name, type, envs) => {
+    const c = await api('POST', '/api/components', { name, type });
+    assert.equal(c.status, 200);
+    for (const [env, vars] of Object.entries(envs)) {
+      const r = await api('PUT', `/api/components/${name}/envs/${env}`, { vars });
+      assert.equal(r.status, 200, `${name}/${env} 写不进去`);
+    }
+  };
+  await mk('sn1', 'db', {
+    prod: [V('SN_A', '1'), V('SN_B', '2'), { key: 'SN_PW', value: '@secret:SEEN_PW' }],
