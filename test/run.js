@@ -2398,3 +2398,103 @@ await test('矩阵：分母为零的格子不是缺口，是「—」', async ()
   assert.equal(devonly.cells.qa.present, 0);
   assert.deepEqual(devonly.cells.qa.missing, []);
 
+  // 通则：缺口数就是分母减已配数，分母为零的格子一定不是缺口
+  for (const row of json.rows) {
+    for (const env of json.envs) {
+      const cell = row.cells[env];
+      assert.equal(cell.missing.length, cell.relevant - cell.present,
+        `${row.key}/${env} 的缺口数对不上`);
+      if (cell.relevant === 0) {
+        assert.equal(cell.present, 0, `${row.key}/${env} 分母为零却有值`);
+        assert.deepEqual(cell.missing, [], `${row.key}/${env} 分母为零却报了缺口`);
+      }
+    }
+    assert.equal(row.gaps, json.envs.reduce((n, e) => n + row.cells[e].missing.length, 0),
+      `${row.key} 的 gaps 对不上`);
+    assert.equal(row.denom, json.envs.reduce((n, e) => n + row.cells[e].relevant, 0),
+      `${row.key} 的 denom 对不上`);
+  }
+});
+
+await test('矩阵：跨组件同名不同值不算缺口', async () => {
+  const { json } = await api('GET', '/api/varmatrix');
+  const row = matrixRow(json, 'VMM_SHARED');
+  assert.ok(row, '要有 VMM_SHARED 这一行');
+
+  // 两个组件在 dev/prod 上都配了 —— 谁也不欠谁
+  assert.equal(row.cells.dev.relevant, 2);
+  assert.equal(row.cells.dev.present, 2);
+  assert.deepEqual(row.cells.dev.missing, []);
+  assert.equal(row.cells.prod.relevant, 2);
+  assert.equal(row.cells.prod.present, 2);
+  assert.deepEqual(row.cells.prod.missing, []);
+
+  assert.equal(row.gaps, 0, '值不同是分歧，不是缺口');
+  assert.equal(row.denom, 4);
+  assert.equal(row.instances, 4);
+  assert.equal(row.components, 2);
+  assert.equal(row.envs, 2);
+  assert.deepEqual(row.envList, ['dev', 'prod']);
+
+  // 值确实各不相同 —— 分歧留给 /api/lifeline 的 clashes 去报
+  const values = row.cells.dev.items.map((i) => i.value).concat(row.cells.prod.items.map((i) => i.value));
+  assert.equal(new Set(values).size, 4, '四个值各不相同');
+});
+
+await test('矩阵：值分组号 —— 同值同号，不同值不同号', async () => {
+  const { json } = await api('GET', '/api/varmatrix');
+
+  // 同一个值（vm-both-plain）在三处 → 同一个分组号
+  const both = matrixRow(json, 'VMM_BOTH');
+  const bothItems = both.cells.dev.items.concat(both.cells.prod.items);
+  assert.equal(bothItems.length, 3);
+  assert.ok(bothItems.every((i) => i.value === 'vm-both-plain'));
+  assert.equal(bothItems[0].group, bothItems[1].group, '同一个值 → 同一个分组号');
+  assert.equal(bothItems[1].group, bothItems[2].group);
+
+  // 四个不同的值 → 四个不同的分组号
+  const shared = matrixRow(json, 'VMM_SHARED');
+  const sharedItems = shared.cells.dev.items.concat(shared.cells.prod.items);
+  const groups = new Set(sharedItems.map((i) => i.group));
+  assert.equal(groups.size, 4, '四个不同的值 → 四个分组号');
+});
+
+await test('矩阵：密钥只给引用名，明文照给', async () => {
+  const { json } = await api('GET', '/api/varmatrix');
+
+  const sec = matrixRow(json, 'VMM_SECRET');
+  assert.equal(sec.secret, true, '这一行涉及密钥');
+  const items = sec.cells.dev.items;
+  assert.equal(items.length, 2);
+  for (const it of items) {
+    assert.equal(it.isSecret, true);
+    assert.equal(it.secretRef, 'VMM_PW');
+    assert.equal(it.value, null, '密钥不给值');
+    assert.equal(typeof it.group, 'number');
+  }
+  // 同一个密钥 → 同一个分组号（按解算后的真实值比）
+  assert.equal(items[0].group, items[1].group);
+
+  const plain = matrixRow(json, 'VMM_BOTH');
+  assert.equal(plain.secret, false, '明文变量不是密钥');
+  assert.equal(plain.cells.dev.items[0].value, 'vm-both-plain', '明文照给值');
+  assert.equal(plain.cells.dev.items[0].secretRef, null);
+  assert.equal(plain.cells.dev.items[0].isSecret, false);
+});
+
+await test('矩阵：行按缺口数降序排', async () => {
+  const { json } = await api('GET', '/api/varmatrix');
+  const mine = json.rows.filter((r) => r.key.startsWith('VMM_'));
+  assert.equal(mine.length, 9, '我造了九个变量');
+
+  for (let i = 1; i < mine.length; i++) {
+    const a = mine[i - 1];
+    const b = mine[i];
+    const ok = a.gaps > b.gaps
+      || (a.gaps === b.gaps && a.envs < b.envs)
+      || (a.gaps === b.gaps && a.envs === b.envs && a.key.localeCompare(b.key) <= 0);
+    assert.ok(ok, `排序不对：${a.key}(缺口${a.gaps},${a.envs}个环境) 排在 ` +
+      `${b.key}(缺口${b.gaps},${b.envs}个环境) 前面`);
+  }
+
+  // 缺口最多的排最前
