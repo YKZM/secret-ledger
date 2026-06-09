@@ -2698,3 +2698,103 @@ await test('自上次以来：逐实例打卡只管它自己，别的实例不�
   assert.equal(json.diff.lanes.find((l) => l.slug === 'sn2'), undefined,
     '没打过卡、又没有全局打卡 → 不参与');
   assert.equal(json.diff.lanes.find((l) => l.slug === 'sn1'), undefined,
+    'sn1/prod 打了卡之后没改 → 不该出现');
+  assert.equal(json.totals.lanes, 0);
+  assert.equal(json.at, null, '没有全局打卡');
+});
+
+await test('自上次以来：逐实例打卡优先于全局打卡', async () => {
+  seen.clear();
+  // 先把 sn2 拨到一个已知的值，这样「起点」是确定的
+  await api('PATCH', '/api/components/sn2/envs/prod', { key: 'SN_C', value: '30' });
+
+  await api('POST', '/api/seen', {});                                  // 全局打卡
+  await tick(5);
+  await api('POST', '/api/seen', { slug: 'sn1', env: 'prod' });       // 单实例打卡
+
+  await api('PATCH', '/api/components/sn1/envs/prod', { key: 'SN_B', value: '22' });
+  await api('PATCH', '/api/components/sn2/envs/prod', { key: 'SN_C', value: '31' });
+
+  const { json } = await api('GET', '/api/seen');
+  const one = json.diff.lanes.find((l) => l.slug === 'sn1' && l.env === 'prod');
+  const two = json.diff.lanes.find((l) => l.slug === 'sn2' && l.env === 'prod');
+  assert.ok(one, 'sn1/prod 改了，要出现');
+  assert.ok(two, 'sn2/prod 改了，要出现');
+
+  assert.equal(one.marked, true, 'sn1 用的是自己的打卡点');
+  assert.equal(two.marked, false, 'sn2 回退到全局打卡点');
+  assert.equal(one.since, json.lanes['sn1::prod'].at, '起点是它自己的打卡时间');
+  assert.equal(two.since, json.at, '起点是全局打卡时间');
+  assert.notEqual(one.since, two.since, '两个打卡点不是一个时间');
+
+  assert.equal(one.rows.length, 1);
+  assert.equal(one.rows[0].key, 'SN_B');
+  assert.equal(one.rows[0].kind, 'change');
+  assert.equal(one.rows[0].from, '2');
+  assert.equal(one.rows[0].to, '22');
+
+  assert.equal(two.rows.length, 1);
+  assert.equal(two.rows[0].key, 'SN_C');
+  assert.equal(two.rows[0].kind, 'change');
+  assert.equal(two.rows[0].from, '30');
+  assert.equal(two.rows[0].to, '31');
+
+  assert.equal(json.totals.lanes, 2);
+  assert.equal(json.totals.changed, 2);
+});
+
+await test('自上次以来：密钥行给的是 @secret: 引用，不给明文', async () => {
+  seen.clear();
+  await api('POST', '/api/seen', {});
+
+  // 换掉密码背后的真实值 —— .env 里那行一个字都没动
+  secrets.set('SEEN_PW', 'seen-pw-2');
+  const r = await api('PATCH', '/api/components/sn1/envs/prod', { key: 'SN_B', value: '33' });
+  assert.equal(r.status, 200);
+
+  const { json, text } = await api('GET', '/api/seen');
+  const lane = json.diff.lanes.find((l) => l.slug === 'sn1' && l.env === 'prod');
+  assert.ok(lane, '密码轮换要算成一次变化，实际: ' +
+    JSON.stringify(json.diff.lanes.map((l) => l.laneKey)));
+
+  const row = lane.rows.find((r) => r.key === 'SN_PW');
+  assert.ok(row, '要有 SN_PW 这一行，实际: ' + JSON.stringify(lane.rows.map((r) => r.key)));
+  assert.equal(row.kind, 'change');
+  assert.equal(row.from, '@secret:SEEN_PW', '给的是原始引用，不是明文');
+  assert.equal(row.to, '@secret:SEEN_PW');
+  assert.equal(row.secret, true);
+
+  const plain = lane.rows.find((r) => r.key === 'SN_B');
+  assert.equal(plain.kind, 'change');
+  assert.equal(plain.from, '22');
+  assert.equal(plain.to, '33');
+  assert.equal(plain.secret, false);
+
+  assert.equal(json.totals.secretChanged, 1, '只有一次密码轮换');
+  assert.equal(json.totals.changed, 2);
+
+  // 明文一次都不许漏
+  assert.ok(!text.includes('seen-pw-1'));
+  assert.ok(!text.includes('seen-pw-2'));
+});
+
+await test('自上次以来：删掉一个变量 —— 是一条 del', async () => {
+  seen.clear();
+  await api('PATCH', '/api/components/sn2/envs/prod', { key: 'SN_C', value: '40' });
+  await api('POST', '/api/seen', {});
+
+  const r = await api('DELETE', '/api/components/sn2/envs/prod/vars/SN_C');
+  assert.equal(r.status, 200);
+
+  const { json } = await api('GET', '/api/seen');
+  const lane = json.diff.lanes.find((l) => l.slug === 'sn2' && l.env === 'prod');
+  assert.ok(lane, '删过变量的实例要出现在 diff 里');
+  assert.equal(lane.rows.length, 1);
+  assert.equal(lane.rows[0].key, 'SN_C');
+  assert.equal(lane.rows[0].kind, 'del');
+  assert.equal(lane.rows[0].from, '40');
+  assert.equal(lane.rows[0].to, null);
+
+  assert.equal(json.totals.lanes, 1);
+  assert.equal(json.totals.removed, 1);
+  assert.equal(json.totals.added, 0);
