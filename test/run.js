@@ -2598,3 +2598,103 @@ await test('自上次以来：先搭两个组件', async () => {
   };
   await mk('sn1', 'db', {
     prod: [V('SN_A', '1'), V('SN_B', '2'), { key: 'SN_PW', value: '@secret:SEEN_PW' }],
+    dev: [V('SN_A', '1')],
+  });
+  await mk('sn2', 'cache', {
+    prod: [V('SN_C', '3')],
+  });
+});
+
+await test('自上次以来：没打过卡 —— 谁都不参与', async () => {
+  seen.clear();
+  const { status, json } = await api('GET', '/api/seen');
+  assert.equal(status, 200);
+  assert.equal(json.at, null, '没打过卡就没有全局时间');
+  assert.deepEqual(json.lanes, {}, '没有任何逐实例的打卡点');
+  assert.deepEqual(json.diff.lanes, [], '没打卡点就没有「自上次以来」');
+  assert.deepEqual(json.totals, { lanes: 0, added: 0, removed: 0, changed: 0, secretChanged: 0 });
+  assert.equal(json.diff.globalAt, null);
+  assert.ok(json.diff.at, 'diff 也要给一个「现在」的时间');
+});
+
+await test('自上次以来：全局打卡 —— 此刻就是起点，diff 是空的', async () => {
+  const fixed = syncWorkCopies();
+  assert.ok(fixed > 10, '要对齐的实例不少，实际: ' + fixed);
+
+  seen.clear();
+  const { status, json } = await api('POST', '/api/seen', {});
+  assert.equal(status, 200);
+  assert.equal(typeof json.at, 'string');
+  assert.ok(json.at, '全局打卡要记下时间');
+  assert.deepEqual(json.lanes, {}, '全局打卡不产生逐实例的打卡点');
+  assert.deepEqual(json.diff.lanes, [], '刚打上卡，此刻就是起点');
+  assert.equal(json.totals.lanes, 0);
+
+  const again = await api('GET', '/api/seen');
+  assert.deepEqual(again.json.diff.lanes, [], '再取一次还是空的');
+  assert.equal(again.json.at, json.at, '全局打卡时间不变');
+});
+
+await test('自上次以来：打卡之后改了 —— 这一条要出现在 diff 里', async () => {
+  const r = await api('PATCH', '/api/components/sn1/envs/prod', { key: 'SN_A', value: '9' });
+  assert.equal(r.status, 200);
+
+  const { json } = await api('GET', '/api/seen');
+  const lane = json.diff.lanes.find((l) => l.slug === 'sn1' && l.env === 'prod');
+  assert.ok(lane, '改过的实例要出现在 diff 里，实际: ' +
+    JSON.stringify(json.diff.lanes.map((l) => l.laneKey)));
+  assert.equal(lane.laneKey, 'sn1::prod');
+  assert.equal(lane.name, 'sn1');
+  assert.equal(lane.env, 'prod');
+  assert.equal(lane.marked, false, '它没有自己的打卡点，用的是全局的');
+  assert.equal(lane.since, json.at, '起点就是全局打卡时间');
+
+  // 版本号要从版本列表上对 —— 不能写死（前面整理工作副本时又记了一版）
+  const vers = await api('GET', '/api/components/sn1/envs/prod/versions');
+  const ids = vers.json.versions.map((v) => v.id);          // 新的在前
+  assert.equal(lane.toId, ids[0], '「现在」是最新的一版');
+  assert.equal(lane.fromId, ids[1], '起点是打卡那一刻的那一版');
+  assert.equal(lane.at, vers.json.versions[0].at, '这一条的时间就是最新版的时间');
+
+  const row = lane.rows.find((r) => r.key === 'SN_A');
+  assert.ok(row, '要有 SN_A 这一行');
+  assert.equal(row.kind, 'change');
+  assert.equal(row.from, '1');
+  assert.equal(row.to, '9');
+  assert.equal(row.secret, false);
+
+  assert.equal(json.totals.lanes, 1);
+  assert.equal(json.totals.changed, 1);
+  assert.equal(json.totals.added, 0);
+  assert.equal(json.totals.removed, 0);
+  assert.equal(json.totals.secretChanged, 0);
+});
+
+await test('自上次以来：打卡之后没改 —— 这一条不该出现', async () => {
+  const { json } = await api('GET', '/api/seen');
+  assert.equal(json.diff.lanes.length, 1, '只有 sn1/prod 变了');
+  assert.equal(json.diff.lanes.find((l) => l.slug === 'sn2'), undefined,
+    'sn2 打卡之后没动过 → 不该出现');
+  assert.equal(json.diff.lanes.find((l) => l.slug === 'sn1' && l.env === 'dev'), undefined,
+    'sn1/dev 打卡之后没动过 → 不该出现');
+});
+
+await test('自上次以来：逐实例打卡只管它自己，别的实例不参与', async () => {
+  seen.clear();
+  const mark = await api('POST', '/api/seen', { slug: 'sn1', env: 'prod' });
+  assert.equal(mark.status, 200);
+  assert.equal(mark.json.at, null, '单实例打卡不动全局时间');
+  assert.deepEqual(Object.keys(mark.json.lanes), ['sn1::prod']);
+  const vers = await api('GET', '/api/components/sn1/envs/prod/versions');
+  assert.equal(mark.json.lanes['sn1::prod'].versionId, vers.json.versions[0].id,
+    '打卡点记下当时那一版的版本号');
+  assert.deepEqual(mark.json.diff.lanes, [], '刚打上卡，此刻就是起点');
+
+  // 改一个没打卡的实例 —— 它既没自己的打卡点，也没有全局打卡点
+  const r = await api('PATCH', '/api/components/sn2/envs/prod', { key: 'SN_C', value: '77' });
+  assert.equal(r.status, 200);
+
+  const { json } = await api('GET', '/api/seen');
+  assert.equal(json.diff.lanes.find((l) => l.slug === 'sn2'), undefined,
+    '没打过卡、又没有全局打卡 → 不参与');
+  assert.equal(json.diff.lanes.find((l) => l.slug === 'sn1'), undefined,
