@@ -2798,3 +2798,103 @@ await test('自上次以来：删掉一个变量 —— 是一条 del', async ()
   assert.equal(json.totals.lanes, 1);
   assert.equal(json.totals.removed, 1);
   assert.equal(json.totals.added, 0);
+  assert.equal(json.totals.changed, 0);
+});
+
+await test('自上次以来：绕过接口直接改磁盘上的 .env，也要算进去', async () => {
+  seen.clear();
+  await api('POST', '/api/seen', {});
+
+  // 绕过接口，直接改文件
+  fs.writeFileSync(store.get('sn1').envPath('dev'), 'SN_A=42\nSN_NEW=7\n');
+
+  const { json } = await api('GET', '/api/seen');
+  const lane = json.diff.lanes.find((l) => l.slug === 'sn1' && l.env === 'dev');
+  assert.ok(lane, '直接改磁盘上的也要算进去，实际: ' +
+    JSON.stringify(json.diff.lanes.map((l) => l.laneKey)));
+
+  assert.equal(lane.rows.length, 2);
+  const changed = lane.rows.find((r) => r.key === 'SN_A');
+  assert.equal(changed.kind, 'change');
+  assert.equal(changed.from, '1');
+  assert.equal(changed.to, '42');
+
+  const added = lane.rows.find((r) => r.key === 'SN_NEW');
+  assert.equal(added.kind, 'add');
+  assert.equal(added.from, null);
+  assert.equal(added.to, '7');
+
+  assert.equal(json.totals.lanes, 1);
+  assert.equal(json.totals.added, 1);
+  assert.equal(json.totals.changed, 1);
+  assert.equal(json.totals.removed, 0);
+});
+
+await test('自上次以来：打卡点文件里只有时间戳和版本号，没有任何配置内容', async () => {
+  seen.clear();
+  await api('POST', '/api/seen', { slug: 'sn1', env: 'prod' });
+
+  assert.ok(fs.existsSync(seenFile), '打卡点要落盘');
+  const raw = fs.readFileSync(seenFile, 'utf8');
+  const data = JSON.parse(raw);
+  assert.deepEqual(Object.keys(data).sort(), ['at', 'lanes']);
+  assert.equal(data.at, null, '单实例打卡不动全局时间');
+
+  const lane = data.lanes['sn1::prod'];
+  assert.ok(lane, '要记下这个实例的打卡点');
+  assert.deepEqual(Object.keys(lane).sort(), ['at', 'versionId']);
+  assert.equal(typeof lane.at, 'string');
+  assert.equal(typeof lane.versionId, 'string');
+
+  // 一个配置内容都不许有
+  assert.ok(!raw.includes('SN_A'));
+  assert.ok(!raw.includes('SN_B'));
+  assert.ok(!raw.includes('SN_C'));
+  assert.ok(!raw.includes('seen-pw-1'));
+  assert.ok(!raw.includes('seen-pw-2'));
+
+  // 打卡点不该让别人读到
+  assert.equal((fs.statSync(seenFile).mode & 0o777), 0o600);
+});
+
+await test('自上次以来：响应里绝不含密钥明文', async () => {
+  const { text } = await api('GET', '/api/seen');
+  assert.ok(!text.includes('seen-pw-1'));
+  assert.ok(!text.includes('seen-pw-2'));
+});
+
+// ---------------------------------------------------------------- 拓扑
+
+section('拓扑');
+
+/** 在拓扑用例里造组件。 */
+async function mkTopo(name, type, envs) {
+  const c = await api('POST', '/api/components', { name, type });
+  assert.equal(c.status, 200);
+  for (const [env, vars] of Object.entries(envs)) {
+    const r = await api('PUT', `/api/components/${name}/envs/${env}`, { vars });
+    assert.equal(r.status, 200, `${name}/${env} 写不进去`);
+  }
+}
+
+await test('拓扑：连接串里的地址能连上组件的地址', async () => {
+  await mkTopo('tpsrv', 'cache', {
+    prod: [V('TPSRV_HOST', '10.77.0.5'), V('TPSRV_PORT', '6380')],
+  });
+  await mkTopo('tpapp', 'app', {
+    prod: [V('TPAPP_URL', 'redis://10.77.0.5:6380/0')],
+  });
+
+  const { status, json } = await api('GET', '/api/topology');
+  assert.equal(status, 200);
+  const edge = json.edges.find((e) =>
+    e.consumer.slug === 'tpapp' && e.provider.slug === 'tpsrv' && e.kind === 'host');
+  assert.ok(edge, 'app 的连接串应该连上 srv 的地址');
+  assert.equal(edge.confidence, 'strong');
+  assert.equal(edge.consumer.env, 'prod');
+  assert.equal(edge.provider.env, 'prod');
+
+  const portEdge = json.edges.find((e) => e.kind === 'port' && e.consumer.slug === 'tpapp');
+  assert.ok(portEdge, '端口也该对上');
+  assert.equal(portEdge.provider.key, 'TPSRV_PORT');
+});
