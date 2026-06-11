@@ -2898,3 +2898,103 @@ await test('拓扑：连接串里的地址能连上组件的地址', async () =>
   assert.ok(portEdge, '端口也该对上');
   assert.equal(portEdge.provider.key, 'TPSRV_PORT');
 });
+
+await test('拓扑：同环境才认用户名和库名 —— 不同环境不乱连', async () => {
+  await mkTopo('tpuser', 'db', {
+    prod: [V('TPUSER_HOST', '10.78.0.5'), V('TPUSER_PORT', '3311'), V('TPUSER_USER', 'tpappuser')],
+    dev: [V('TPUSER_HOST', '10.78.9.5'), V('TPUSER_PORT', '3311'), V('TPUSER_USER', 'tpappuser')],
+  });
+  await mkTopo('tpuser2', 'app', {
+    prod: [V('TPUSER2_URL', 'mysql://tpappuser@10.78.0.5:3311/shop')],
+  });
+
+  const { json } = await api('GET', '/api/topology');
+  const userEdge = json.edges.find((e) =>
+    e.consumer.slug === 'tpuser2' && e.provider.slug === 'tpuser' && e.kind === 'user');
+  assert.ok(userEdge, '用户名该连上');
+  assert.equal(userEdge.provider.env, 'prod', '必须连同环境那个，不是 dev 的');
+
+  // 同名不同环境不该各连一条
+  const userEdges = json.edges.filter((e) =>
+    e.consumer.slug === 'tpuser2' && e.provider.slug === 'tpuser' && e.kind === 'user');
+  assert.equal(userEdges.length, 1, '不能连出两条');
+});
+
+await test('拓扑：地址在好几个组件都有时，说不好指向谁就不连', async () => {
+  await mkTopo('tpdup', 'cache', {
+    prod: [V('TPDUP_HOST', '10.79.0.5')],
+  });
+  await mkTopo('tpdup2', 'db', {
+    prod: [V('TPDUP2_HOST', '10.79.0.5')],
+  });
+  await mkTopo('tpdup3', 'app', {
+    prod: [V('TPDUP3_URL', 'redis://10.79.0.5:6379/0')],
+  });
+
+  const { json } = await api('GET', '/api/topology');
+  const hostEdges = json.edges.filter((e) => e.consumer.slug === 'tpdup3' && e.kind === 'host');
+  assert.equal(hostEdges.length, 0, '地址撞车就不该连');
+
+  const amb = json.ambiguous.find((a) => a.consumer.slug === 'tpdup3');
+  assert.ok(amb, '但得记下来「说不准」');
+  assert.equal(amb.host, '10.79.0.5');
+  assert.ok(amb.candidates.length >= 2);
+});
+
+await test('拓扑：连接串里的密钥明文要报出来', async () => {
+  secrets.set('TP_PW', 'tp-plain-pw-xyz');
+  await mkTopo('tpsec', 'cache', {
+    prod: [V('TPSEC_HOST', '10.80.0.5'), { key: 'TPSEC_PASSWORD', value: '@secret:TP_PW' }],
+  });
+  await mkTopo('tpsec2', 'app', {
+    prod: [V('TPSEC2_URL', 'redis://:tp-plain-pw-xyz@10.80.0.5:6379/0')],
+  });
+
+  const { json } = await api('GET', '/api/topology');
+  const w = json.warnings.find((x) => x.slug === 'tpsec2');
+  assert.ok(w, '密钥明文塞进连接串要报出来');
+  assert.equal(w.key, 'TPSEC2_URL');
+  assert.equal(w.secretRef, 'TP_PW');
+  assert.equal(w.providerSlug, 'tpsec');
+
+  // 凭据关系：连的是同一个服务，那它的密码你也得拿着
+  const cred = json.edges.find((e) =>
+    e.consumer.slug === 'tpsec2' && e.provider.slug === 'tpsec' && e.kind === 'credential');
+  assert.ok(cred, '应该有凭据关系');
+  assert.equal(cred.provider.key, 'TPSEC_PASSWORD');
+});
+
+await test('拓扑：影响面 —— 改这个值谁会跟着断', async () => {
+  await mkTopo('tpimp', 'cache', {
+    prod: [V('TPIMP_HOST', '10.81.0.5'), V('TPIMP_PORT', '6379'),
+      V('TPIMP_UNUSED', 'tpimp-unused-plain'),
+      { key: 'TPIMP_PASSWORD', value: '@secret:TP_PW' }],
+  });
+  await mkTopo('tpimp2', 'app', {
+    prod: [V('TPIMP2_URL', 'redis://10.81.0.5:6379/0')],
+  });
+
+  const { status, json } = await api('GET', '/api/topology/impact?slug=tpimp&key=TPIMP_PASSWORD&env=prod');
+  assert.equal(status, 200);
+  assert.ok(json.direct.length >= 1, '应该有人直接依赖它');
+  assert.ok(json.direct.some((d) => d.slug === 'tpimp2'));
+  assert.ok(json.instances.some((i) => i.slug === 'tpimp2' && i.env === 'prod'));
+
+  // 端口也在连接串里写着（:6379）—— 改了它，连接串也得跟着改
+  const port = await api('GET', '/api/topology/impact?slug=tpimp&key=TPIMP_PORT&env=prod');
+  assert.equal(port.status, 200);
+  assert.ok(port.json.direct.some((d) => d.slug === 'tpimp2'),
+    '端口写死在连接串里，改了它连接串就失效了');
+
+  // 没人引用的变量 → 影响面是空的，不是报错
+  const none = await api('GET', '/api/topology/impact?slug=tpimp&key=TPIMP_UNUSED&env=prod');
+  assert.equal(none.status, 200);
+  assert.equal(none.json.direct.length, 0);
+  assert.equal(none.json.transitive.length, 0);
+});
+
+await test('拓扑：响应里绝不含密钥明文', async () => {
+  const { text } = await api('GET', '/api/topology');
+  assert.ok(!text.includes('tp-plain-pw-xyz'), '拓扑不能带出密钥明文');
+  assert.ok(!text.includes('s3cr3t-redis-pw'));
+
