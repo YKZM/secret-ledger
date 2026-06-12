@@ -3098,3 +3098,103 @@ await test('落差：每一对环境都比，不只是跟基线比', async () =>
   assert.equal(json.pairs.length, (envs.length * (envs.length - 1)) / 2);
   // 每一对都能查到
   for (const p of json.pairs) {
+    const key = `${p.a}|${p.b}`;
+    assert.ok(json.cells[key], `${key} 要有格子`);
+  }
+  // 跟基线的落差单独拎出来
+  if (json.baselineEnv && envs.includes(json.baselineEnv)) {
+    for (const e of envs) {
+      if (e === json.baselineEnv) continue;
+      assert.ok(json.vsBaseline[e], `${e} 跟基线的落差要有`);
+    }
+  }
+});
+
+await test('落差：两个环境共用同一个密钥 —— 轮换密码会波及两边', async () => {
+  secrets.set('DFT_PW', 'drift-pw-aaa');
+  await mkTopo('dftsec', 'db', {
+    prod: [{ key: 'DFTSEC_PASSWORD', value: '@secret:DFT_PW' }],
+    dev: [{ key: 'DFTSEC_PASSWORD', value: '@secret:DFT_PW' }],
+  });
+
+  const { status, json } = await api('GET', '/api/drift/diff?a=prod&b=dev');
+  assert.equal(status, 200);
+  const c = json.components.find((x) => x.slug === 'dftsec');
+  assert.ok(c, '共用密钥的组件要出现');
+  // 同一个 ref、同一份值 —— 不算「值不同」
+  assert.deepEqual(c.changed, [], '两边同一个密钥同一个值，不算变了');
+  // 但它是**共用**的 —— 轮换密码会同时波及 prod 和 dev
+  assert.deepEqual(c.sharedSecret, ['DFTSEC_PASSWORD']);
+  assert.ok(json.totals.sharedSecret >= 1, '共用密钥要算进总数');
+});
+
+await test('落差：响应里绝不含密钥明文', async () => {
+  const { text } = await api('GET', '/api/drift');
+  assert.ok(!text.includes('drift-pw-aaa'));
+  assert.ok(!text.includes('drift-pw-bbb'));
+  assert.ok(!text.includes('s3cr3t-redis-pw'));
+
+  const d = await api('GET', '/api/drift/diff?a=prod&b=dev');
+  assert.ok(!d.text.includes('drift-pw-bbb'));
+});
+
+// ---------------------------------------------------------------- 密钥影响面
+
+section('密钥影响面');
+
+await test('影响面：抄进连接串的密码会被认出来', async () => {
+  secrets.set('IMP_PW', 'imp-plain-pw-1');
+  await mkTopo('impcomp', 'cache', {
+    prod: [V('IMPCOMP_HOST', '10.95.0.1'), { key: 'IMPCOMP_PASSWORD', value: '@secret:IMP_PW' }],
+  });
+  await mkTopo('impapp', 'app', {
+    prod: [V('IMPAPP_URL', 'redis://:imp-plain-pw-1@10.95.0.1:6379/0')],
+  });
+
+  const { status, json } = await api('GET', '/api/secret-impact?ref=IMP_PW');
+  assert.equal(status, 200);
+  assert.equal(json.exists, true);
+  assert.ok(json.referenced.length >= 1, '正常引用要算进去');
+  assert.equal(json.embeddedNow.length, 1, '抄进连接串的当前密码要认出来');
+  assert.equal(json.embeddedNow[0].slug, 'impapp');
+  assert.equal(json.embeddedNow[0].key, 'IMPAPP_URL');
+  assert.equal(json.embeddedOld.length, 0, '还没轮换，不算旧值');
+});
+
+await test('影响面：密码轮换后，抄进去的那处变成「已失效」', async () => {
+  // 先记一版（旧密码）—— 密钥历史靠这个落盘
+  await api('PUT', '/api/components/impcomp/envs/prod', {
+    vars: [V('IMPCOMP_HOST', '10.95.0.1'), { key: 'IMPCOMP_PASSWORD', value: '@secret:IMP_PW' }],
+  });
+
+  // 用户在自己文件里轮换了密码
+  secrets.set('IMP_PW', 'imp-plain-pw-2');
+
+  // 再记一版（新密码）
+  await api('PUT', '/api/components/impcomp/envs/prod', {
+    vars: [V('IMPCOMP_HOST', '10.95.0.2'), { key: 'IMPCOMP_PASSWORD', value: '@secret:IMP_PW' }],
+  });
+
+  const { json } = await api('GET', '/api/secret-impact?ref=IMP_PW');
+  assert.ok(json.rotations >= 1, '该认得出轮换过');
+  assert.equal(json.embeddedNow.length, 0, '旧密码不该再算「当前」');
+  assert.equal(json.embeddedOld.length, 1, '旧密码要算「已失效」');
+  assert.equal(json.embeddedOld[0].key, 'IMPAPP_URL');
+  assert.equal(json.summary.actionNeeded, 1);
+});
+
+await test('影响面：响应里绝不含密钥明文', async () => {
+  const { text } = await api('GET', '/api/secret-impact');
+  assert.ok(!text.includes('imp-plain-pw-1'));
+  assert.ok(!text.includes('imp-plain-pw-2'));
+  assert.ok(!text.includes('s3cr3t-redis-pw'));
+});
+
+server.close();
+
+// ---------------------------------------------------------------- 汇总
+
+console.log(`\n${'─'.repeat(50)}`);
+console.log(`通过 ${passed} / 失败 ${failed}`);
+if (failed) {
+  console.log('\n失败详情:');
