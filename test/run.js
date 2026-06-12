@@ -2998,3 +2998,103 @@ await test('拓扑：响应里绝不含密钥明文', async () => {
   assert.ok(!text.includes('tp-plain-pw-xyz'), '拓扑不能带出密钥明文');
   assert.ok(!text.includes('s3cr3t-redis-pw'));
 
+  const imp = await api('GET', '/api/topology/impact?slug=tpsec&key=TPSEC_PASSWORD');
+  assert.ok(!imp.text.includes('tp-plain-pw-xyz'));
+});
+
+await test('拓扑：连接串不能反过来当提供方', async () => {
+  // srv 的地址也出现在 app 的连接串里 ——
+  // 但 app 是**消费方**，不能因此变成 srv 的依赖
+  const { json } = await api('GET', '/api/topology');
+  const backwards = json.edges.find((e) =>
+    e.consumer.slug === 'tpsrv' && e.provider.slug === 'tpapp');
+  assert.ok(!backwards, '方向不能反');
+});
+
+// ---------------------------------------------------------------- 密钥世系
+
+section('密钥世系');
+
+await test('世系：改名之后能看出新名字是从哪个旧名字来的', async () => {
+  secrets.set('LIN_OLD', 'lin-old-pw-1');
+  await mkTopo('lincomp', 'db', {
+    prod: [{ key: 'LIN_PASSWORD', value: '@secret:LIN_OLD' }],
+  });
+
+  const ren = await api('POST', '/api/secrets/rename', { from: 'LIN_OLD', to: 'LIN_NEW' });
+  assert.equal(ren.status, 200);
+
+  const { status, json } = await api('GET', '/api/lineage?name=LIN_NEW');
+  assert.equal(status, 200);
+  const one = json.lineages.find((l) => l.name === 'LIN_NEW');
+  assert.ok(one, '要有 LIN_NEW 这一条');
+  assert.equal(one.ancestors.length, 1);
+  assert.equal(one.ancestors[0].name, 'LIN_OLD', '祖先是旧名字');
+  assert.equal(one.alive, true, '新名字正在被用');
+  assert.equal(one.dangling, false, '新名字不是悬空的');
+  assert.ok(one.current.instances >= 1);
+});
+
+await test('世系：旧名字改走了却还有人引用 → 悬空', async () => {
+  // 手动造一个「漏改」：直接改磁盘上的 .env，绕过改名的全量修正
+  secrets.set('LIN_DANGLE', 'lin-dangle-pw');
+  await mkTopo('lindangle', 'db', {
+    prod: [{ key: 'LIN_DANGLE_PASSWORD', value: '@secret:LIN_DANGLE' }],
+  });
+  const ren = await api('POST', '/api/secrets/rename', { from: 'LIN_DANGLE', to: 'LIN_DANGLE2' });
+  assert.equal(ren.status, 200);
+
+  // 把引用改回旧名字 —— 模拟漏改
+  const comp = store.get('lindangle');
+  const vars = comp.readEnv('prod');
+  const tampered = vars.map((v) => v.key === 'LIN_DANGLE_PASSWORD'
+    ? { key: v.key, value: '@secret:LIN_DANGLE' } : v);
+  comp.writeEnv('prod', tampered);
+
+  const { json } = await api('GET', '/api/lineage?name=LIN_DANGLE');
+  const one = json.lineages.find((l) => l.name === 'LIN_DANGLE');
+  assert.ok(one, '要有 LIN_DANGLE 这一条');
+  assert.equal(one.dangling, true, '旧名还被人引用着 → 悬空');
+  assert.equal(one.descendants.length, 1);
+  assert.equal(one.descendants[0].name, 'LIN_DANGLE2');
+});
+
+await test('世系：响应里绝不含密钥明文', async () => {
+  const { text } = await api('GET', '/api/lineage');
+  assert.ok(!text.includes('lin-old-pw-1'));
+  assert.ok(!text.includes('lin-dangle-pw'));
+  assert.ok(!text.includes('s3cr3t-redis-pw'));
+});
+
+// ---------------------------------------------------------------- 落差矩阵
+
+section('落差矩阵');
+
+await test('落差：键的落差和值的落差要分开算', async () => {
+  await mkTopo('dfta', 'db', {
+    prod: [V('DFTA_HOST', '10.90.0.1'), V('DFTA_ONLY', 'x'), V('DFTA_SAME', 'same-val')],
+    dev: [V('DFTA_HOST', '10.90.9.1'), V('DFTA_SAME', 'same-val')],
+  });
+
+  const { status, json } = await api('GET', '/api/drift/diff?a=prod&b=dev');
+  assert.equal(status, 200);
+  const c = json.components.find((x) => x.slug === 'dfta');
+  assert.ok(c, '要有 dfta 这个组件');
+  // 键不一样：DFTA_ONLY 只在 prod
+  assert.deepEqual(c.onlyA, ['DFTA_ONLY']);
+  assert.deepEqual(c.onlyB, []);
+  // 值不一样：DFTA_HOST 两边都在，值不同
+  assert.deepEqual(c.changed, ['DFTA_HOST']);
+  // DFTA_SAME 两边值一样 —— 不该报
+  assert.ok(!c.changed.includes('DFTA_SAME'));
+});
+
+await test('落差：每一对环境都比，不只是跟基线比', async () => {
+  const { status, json } = await api('GET', '/api/drift');
+  assert.equal(status, 200);
+  const envs = json.envs;
+  assert.ok(envs.length >= 2, '至少两个环境');
+  // 所有两两组合都要有
+  assert.equal(json.pairs.length, (envs.length * (envs.length - 1)) / 2);
+  // 每一对都能查到
+  for (const p of json.pairs) {
