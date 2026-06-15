@@ -3198,3 +3198,10 @@ console.log(`\n${'─'.repeat(50)}`);
 console.log(`通过 ${passed} / 失败 ${failed}`);
 if (failed) {
   console.log('\n失败详情:');
+  for (const f of failures) {
+    console.log(`\n  ${f.name}`);
+    console.log(f.error.stack.split('\n').slice(0, 4).map((l) => '    ' + l).join('\n'));
+  }
+}
+fs.rmSync(tmp, { recursive: true, force: true });
+process.exit(failed ? 1 : 0);
