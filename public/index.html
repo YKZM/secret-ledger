@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>mw · 中间件管理</title>
+<script>
+  // 首屏前定主题，避免深色下闪白
+  try {
+    var t = localStorage.getItem('mw_theme') || 'auto';
+    var dark = t === 'dark' || (t === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
+    document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  } catch (e) {}
+</script>
+<link rel="stylesheet" href="/app.css">
+<link rel="stylesheet" href="/views.css">
+<link rel="stylesheet" href="/skin.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%2316171a'/><path d='M16 7l7 3.8-7 3.8-7-3.8L16 7zm-7 8l7 3.8 7-3.8M9 19l7 3.8 7-3.8' stroke='%23fff' stroke-width='1.6' fill='none' stroke-linecap='round' stroke-linejoin='round'/></svg>">
+</head>
+<body>
+
+<div id="app">
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo" data-icon="layers"></span>
+      <span class="brand-text">中间件</span>
+      <span class="store-path" id="store-path"></span>
+    </div>
+    <nav class="nav" id="nav">
+      <button class="nav-item" data-view="overview" data-icon="layout-dashboard"><span>总览</span></button>
+      <button class="nav-item" data-view="matrix" data-icon="table-2"><span>覆盖</span></button>
+      <button class="nav-item" data-view="doctor" data-icon="heart-pulse"><span>体检</span></button>
+      <button class="nav-item" data-view="credentials" data-icon="key-round"><span>凭据</span></button>
+      <button class="nav-item" data-view="lifeline" data-icon="git-branch"><span>变量</span></button>
+      <button class="nav-item" data-view="drift" data-icon="git-compare"><span>落差</span></button>
+      <button class="nav-item" data-view="diff" data-icon="columns-2"><span>对比</span></button>
+      <button class="nav-item" data-view="export" data-icon="download"><span>导出</span></button>
+      <button class="nav-item" data-view="settings" data-icon="settings"><span>设置</span></button>
+    </nav>
+    <div class="actions">
+      <button class="search-trigger" id="search-trigger">
+        <span class="search-ico" data-icon="search"></span>
+        <span class="search-placeholder">搜索</span>
+        <kbd>⌘K</kbd>
+      </button>
+      <button class="icon-btn" data-act="import-open" title="导入 .env" data-icon="upload"></button>
+      <button class="icon-btn" data-act="theme-toggle" id="theme-toggle" title="切换深浅色" data-icon="moon"></button>
+    </div>
+  </header>
+  <main id="main" class="main"></main>
+</div>
+
+<!-- 组件详情抽屉 -->
+<div class="drawer-scrim" id="drawer-scrim" hidden></div>
+<aside class="drawer" id="drawer" hidden aria-label="组件详情"></aside>
+
+<!-- 与基线的差异台：右边停靠一块，不是弹窗 -->
+<aside class="bench" id="bench" hidden aria-label="与基线的差异"></aside>
+
+<!-- 全局搜索浮层 -->
+<div class="overlay" id="search-overlay" hidden>
+  <div class="cmdk" role="dialog" aria-modal="true">
+    <div class="cmdk-input">
+      <span class="cmdk-ico" data-icon="search"></span>
+      <input id="cmdk-input" type="text" placeholder="搜索组件名、变量名、密钥名…" autocomplete="off" spellcheck="false">
+      <kbd>Esc</kbd>
+    </div>
+    <div class="cmdk-results" id="cmdk-results"></div>
+    <div class="cmdk-foot">
+      <span><kbd>↑</kbd><kbd>↓</kbd> 选择</span>
+      <span><kbd>↵</kbd> 复制</span>
+      <span><kbd>⌘↵</kbd> 详情</span>
+      <span><kbd>Esc</kbd> 关闭</span>
+    </div>
+  </div>
+</div>
+
+<!-- 通用模态 -->
+<div class="overlay" id="modal-overlay" hidden>
+  <div class="modal" id="modal" role="dialog" aria-modal="true"></div>
+</div>
+
+<!-- 跨环境补丁工作台（扇出） -->
+<div class="overlay patch-overlay" id="patch-overlay" hidden>
+  <div class="workbench" role="dialog" aria-modal="true" aria-label="跨环境补丁">
+    <header class="wb-head">
+      <div class="wb-title">
+        <span class="wb-ico" data-icon="arrow-left-right"></span>
+        <div class="wb-titles">
+          <div class="wb-h1">把变更推到别的环境</div>
+          <div class="wb-sub" id="wb-sub">选好区间和目标，先看会改成什么样，再决定要不要写回去</div>
+        </div>
+      </div>
+      <div class="wb-controls">
+        <span class="wb-label">源区间</span>
+        <select id="patch-from" class="wb-sel"></select>
+        <span class="wb-arrow">→</span>
+        <select id="patch-to" class="wb-sel"></select>
+      </div>
+      <button class="icon-btn" data-act="patch-close" title="关闭" data-icon="x"></button>
