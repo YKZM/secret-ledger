@@ -1,0 +1,100 @@
+/* mw —— 中间件管理 · 原生 CSS，无框架 */
+
+/*
+ * 设计底座
+ * ============================================================
+ * 这一层定的是**全局的质感**：颜色、字重、间距、圆角、阴影。
+ * 下面每一块具体界面都只从这里取值 —— 不写死颜色。
+ *
+ * 三条原则：
+ *   1. **层级靠留白和字重**，不靠框。满屏的边框 = 没有重点。
+ *   2. **颜色只用来表达状态**（好 / 注意 / 坏），不用来装饰。
+ *   3. **深浅两套**，靠一组变量切换，一处都不用改。
+ */
+
+:root {
+  /* ============================================================
+     配色 —— shadcn/ui + Radix 的设计语言
+     ------------------------------------------------------------
+     这一套的要点：
+       · **冷灰蓝底**，不是纯灰。slate 色阶带一点蓝，
+         所以界面看起来是「冷」的而不是「脏」的
+       · **主色是蓝**（不是上一版的靛蓝）—— shadcn 默认色
+       · 页面底色 #f8fafc，卡片纯白 —— 卡片靠**一点点**的差浮起来
+       · 圆角 10px（卡片）/ 6px（控件）—— 不大不小
+
+     深度靠**1px 边框**撑，不靠阴影。这是从 Radix / Geist
+     那套学来的：阴影一多，整屏就变成一堆漂浮的盒子。
+     ============================================================ */
+
+  /* slate 色阶 */
+  --bg: #f8fafc;
+  --surface: #ffffff;
+  --surface-2: #f1f5f9;
+  --surface-3: #e2e8f0;
+
+  --border: #e2e8f0;
+  --border-strong: #cbd5e1;
+
+  /* 文字：slate 四级 */
+  --text: #0f172a;
+  --text-2: #475569;
+  --text-3: #94a3b8;
+  --text-4: #b6c0cd;
+
+  /* 主色 */
+  --accent: #2563eb;
+  --accent-hover: #1d4ed8;
+  --accent-soft: #eff6ff;
+  --accent-line: #bfdbfe;
+
+  /* 状态色 */
+  --ok: #16a34a;
+  --ok-soft: #f0fdf4;
+  --ok-line: #bbf7d0;
+  --warn: #d97706;
+  --warn-soft: #fffbeb;
+  --warn-line: #fde68a;
+  --danger: #dc2626;
+  --danger-soft: #fef2f2;
+  --danger-line: #fecaca;
+
+  /* 阴影：极轻。深度主要靠边框 */
+  --shadow-xs: 0 1px 2px rgba(15,23,42,.04);
+  --shadow-sm: 0 1px 2px rgba(15,23,42,.04), 0 2px 6px rgba(15,23,42,.03);
+  --shadow: 0 1px 3px rgba(15,23,42,.06), 0 8px 20px rgba(15,23,42,.05);
+  --shadow-lg: 0 4px 12px rgba(15,23,42,.07), 0 24px 48px rgba(15,23,42,.1);
+  --shadow-pop: 0 2px 6px rgba(15,23,42,.06), 0 12px 28px rgba(15,23,42,.1);
+
+  --scrim: rgba(15,23,42,.4);
+
+  /* 圆角 */
+  --radius-lg: 10px;
+  --radius: 8px;
+  --radius-sm: 6px;
+  --radius-xs: 4px;
+
+  /* 间距 */
+  --sp-1: 4px;  --sp-2: 8px;  --sp-3: 12px; --sp-4: 16px;
+  --sp-5: 20px; --sp-6: 24px; --sp-8: 32px; --sp-10: 40px;
+
+  --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+  --sans: system-ui, -apple-system, "PingFang SC", "Hiragino Sans GB",
+          "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+
+  /* 尺寸 —— 侧栏窄一点，内容密度高一点 */
+  --sidebar-w: 196px;
+  --topbar-h: 52px;
+
+  /* 环境的约定色 */
+  --env-red: #ef4444;
+  --env-green: #22c55e;
+  --env-yellow: #eab308;
+  --env-blue: #3b82f6;
+  --env-purple: #8b5cf6;
+
+  /*
+   * 侧栏：深色（slate-900）
+   * ------------------------------------------------------------
+   * 内容区是浅色、侧栏是深色 —— 这是经典做法：
+   * 内容永远是「前景」，侧栏是「容器」。
