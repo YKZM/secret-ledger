@@ -98,3 +98,102 @@
         <select id="patch-to" class="wb-sel"></select>
       </div>
       <button class="icon-btn" data-act="patch-close" title="关闭" data-icon="x"></button>
+    </header>
+
+    <!-- 目标不是下拉，是矩阵的列头 -->
+    <div class="wb-fan-head">
+      <span class="wb-label">推给</span>
+      <div class="wb-targets" id="patch-targets"></div>
+      <button class="btn sm" data-act="patch-target-add" id="patch-add-target">＋ 加目标</button>
+      <div class="wb-bulk" id="patch-bulk"></div>
+    </div>
+
+    <!-- 目标选择面板：就地展开，不弹窗 -->
+    <div class="wb-picker" id="wb-picker" hidden>
+      <div class="wb-picker-head">
+        <span class="wb-label">选目标环境</span>
+        <input id="wb-picker-filter" type="text" placeholder="过滤组件或环境…" autocomplete="off" spellcheck="false">
+        <span class="muted">点一下加进去，再点一下拿掉</span>
+        <button class="icon-btn" data-act="patch-target-close" title="收起" data-icon="x"></button>
+      </div>
+      <div class="wb-picker-list" id="wb-picker-list"></div>
+    </div>
+
+    <div class="wb-body" id="patch-body"></div>
+    <footer class="wb-foot">
+      <div class="wb-stats" id="patch-stats"></div>
+      <div class="wb-actions">
+        <button class="btn" data-act="patch-close">取消</button>
+        <button class="btn primary" data-act="patch-apply" id="patch-apply">应用</button>
+      </div>
+    </footer>
+  </div>
+</div>
+
+<!-- 时间机器 -->
+<div class="overlay tm-overlay" id="tm-overlay" hidden>
+  <div class="timebox" role="dialog" aria-modal="true" aria-label="时间机器">
+    <header class="tm-head">
+      <div class="wb-title">
+        <span class="wb-ico" data-icon="history"></span>
+        <div class="wb-titles">
+          <div class="wb-h1">时间机器</div>
+          <div class="wb-sub" id="tm-sub">拖动游标，看仓库在那一刻长什么样</div>
+        </div>
+      </div>
+      <div class="tm-head-right">
+        <span class="muted" id="tm-stamp"></span>
+        <button class="icon-btn" data-act="tm-close" title="关闭" data-icon="x"></button>
+      </div>
+    </header>
+
+    <div class="tm-ruler-wrap">
+      <div class="tm-ruler" id="tm-ruler">
+        <div class="tm-track"><div class="tm-fill" id="tm-fill"></div></div>
+        <div class="tm-ticks" id="tm-ticks"></div>
+        <div class="tm-pin" id="tm-pin" hidden></div>
+        <div class="tm-handle" id="tm-handle" role="slider" tabindex="0"
+             aria-label="时间游标" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100">
+          <span class="tm-handle-grip" data-icon="chevron-down"></span>
+        </div>
+      </div>
+      <div class="tm-hint">
+        <span>← → 跳到上一次 / 下一次改动</span>
+        <span>Home 最开始 · End 现在</span>
+        <span>拖动游标</span>
+        <button class="btn sm" data-act="tm-pin" id="tm-pin-btn" data-icon="pin">钉住这一刻</button>
+      </div>
+    </div>
+
+    <div class="tm-main">
+      <div class="tm-lanes-wrap">
+        <div class="tm-lanes-head">
+          <span>泳道</span>
+          <span class="muted" id="tm-lanes-count"></span>
+        </div>
+        <div class="tm-lanes" id="tm-lanes"></div>
+      </div>
+      <aside class="tm-detail" id="tm-detail"></aside>
+    </div>
+
+    <div class="tm-events-wrap">
+      <div class="tm-lanes-head">
+        <span>事件流</span>
+        <span class="muted" id="tm-events-count"></span>
+      </div>
+      <div class="tm-events" id="tm-events"></div>
+    </div>
+  </div>
+</div>
+
+<div class="toasts" id="toasts"></div>
+
+<script src="/icons.js"></script>
+<script>
+document.querySelectorAll('[data-icon]').forEach(function (el) {
+  el.insertAdjacentHTML('afterbegin', (window.ICONS || {})[el.getAttribute('data-icon')] || '');
+});
+</script>
+<script src="/app.js"></script>
+</body>
+</html>
