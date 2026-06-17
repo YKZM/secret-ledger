@@ -98,3 +98,103 @@
    * ------------------------------------------------------------
    * 内容区是浅色、侧栏是深色 —— 这是经典做法：
    * 内容永远是「前景」，侧栏是「容器」。
+   * 深浅两套主题里侧栏都是暗的，只是深浅不同。
+   */
+  --sidebar-bg: #0f172a;
+  --sidebar-border: #1e293b;
+  --sidebar-text: #f1f5f9;
+  --sidebar-text-2: #94a3b8;
+  --sidebar-text-3: #64748b;
+  --sidebar-hover: rgba(255,255,255,.05);
+  --sidebar-active-bg: rgba(37,99,235,.16);
+  --sidebar-active-text: #93c5fd;
+}
+
+[data-theme="dark"] {
+  /* ============================================================
+     深色：slate-950 系
+     ------------------------------------------------------------
+     底色不能纯黑（纯黑让阴影失效、边界发糊），
+     文字不能纯白（刺眼），所以最高只到 #f1f5f9。
+     ============================================================ */
+  --bg: #020617;
+  --surface: #0f172a;
+  --surface-2: #1e293b;
+  --surface-3: #334155;
+
+  --border: #1e293b;
+  --border-strong: #334155;
+
+  --text: #f1f5f9;
+  --text-2: #94a3b8;
+  --text-3: #64748b;
+  --text-4: #475569;
+
+  --accent: #60a5fa;
+  --accent-hover: #93c5fd;
+  --accent-soft: #172554;
+  --accent-line: #1e40af;
+
+  --ok: #4ade80;
+  --ok-soft: #052e16;
+  --ok-line: #14532d;
+  --warn: #fbbf24;
+  --warn-soft: #451a03;
+  --warn-line: #78350f;
+  --danger: #f87171;
+  --danger-soft: #450a0a;
+  --danger-line: #7f1d1d;
+
+  --shadow-xs: 0 1px 2px rgba(0,0,0,.4);
+  --shadow-sm: 0 1px 2px rgba(0,0,0,.4), 0 2px 6px rgba(0,0,0,.3);
+  --shadow: 0 1px 3px rgba(0,0,0,.45), 0 8px 20px rgba(0,0,0,.3);
+  --shadow-lg: 0 4px 12px rgba(0,0,0,.5), 0 24px 48px rgba(0,0,0,.5);
+  --shadow-pop: 0 2px 6px rgba(0,0,0,.45), 0 12px 28px rgba(0,0,0,.45);
+
+  --scrim: rgba(2,6,23,.7);
+
+  /* 环境的约定色：深色下整体调亮，才看得清 */
+  --env-red: #f87171;
+  --env-green: #4ade80;
+  --env-yellow: #facc15;
+  --env-blue: #60a5fa;
+  --env-purple: #a78bfa;
+
+  /* 侧栏：比内容区更暗一档 */
+  --sidebar-bg: #020617;
+  --sidebar-border: #1e293b;
+  --sidebar-text: #f1f5f9;
+  --sidebar-text-2: #94a3b8;
+  --sidebar-text-3: #64748b;
+  --sidebar-hover: rgba(255,255,255,.04);
+  --sidebar-active-bg: rgba(37,99,235,.18);
+  --sidebar-active-text: #93c5fd;
+}
+
+* { box-sizing: border-box; }
+
+/* hidden 属性必须能压过下面这些 display:flex 的组件类 */
+[hidden] { display: none !important; }
+
+html, body {
+  margin: 0; height: 100%;
+  background: var(--bg); color: var(--text);
+  font-family: var(--sans);
+  font-size: 13.5px; line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+button, input, select, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; background: none; border: none; }
+
+/*
+ * 勾选框 / 单选框
+ * ------------------------------------------------------------
+ * 原生控件在浅色下是系统蓝，跟主色对不上。
+ * accent-color 把它染成主色 —— 一行 CSS，全站统一。
+ */
+input[type="checkbox"], input[type="radio"] {
+  accent-color: var(--accent);
+  width: 14px; height: 14px; margin: 0;
+  cursor: pointer;
