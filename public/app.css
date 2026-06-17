@@ -198,3 +198,103 @@ input[type="checkbox"], input[type="radio"] {
   accent-color: var(--accent);
   width: 14px; height: 14px; margin: 0;
   cursor: pointer;
+}
+kbd {
+  font-family: var(--mono); font-size: 10.5px; padding: 1px 5px;
+  border: 1px solid var(--border-strong); border-radius: var(--radius-xs);
+  background: var(--surface-2); color: var(--text-3);
+}
+
+/* 滚动条 —— 默认那根太粗，抢戏 */
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb {
+  background: var(--border-strong); border-radius: 6px;
+  border: 3px solid transparent; background-clip: content-box;
+}
+::-webkit-scrollbar-thumb:hover { background: var(--text-4); background-clip: content-box; }
+
+/* 选中态 */
+::selection { background: var(--accent-soft); color: var(--text); }
+
+/* --------------------------------------------------------- 布局 */
+
+#app { display: flex; height: 100%; }
+
+/*
+ * 侧栏
+ * ============================================================
+ * 它是这个工具的**地图**，所以它得像个「导航」而不是「一列按钮」。
+ *
+ * 三个决定：
+ *   1. **深色底** —— 侧栏比内容区暗一档。这是经典做法：
+ *      内容区永远是「前景」，侧栏是「容器」。
+ *      深浅两套主题里侧栏都是暗的，只是暗的程度不同。
+ *   2. **图标 + 文字 + 分组** —— 九个导航项平铺着会糊成一片，
+ *      所以按「看什么 / 看关系 / 搬东西」分组，中间有分隔。
+ *   3. **选中项用色块**，不是描边 —— 选中要一眼可见。
+ */
+.sidebar {
+  width: var(--sidebar-w); flex: 0 0 var(--sidebar-w);
+  background: var(--sidebar-bg);
+  border-right: 1px solid var(--sidebar-border);
+  display: flex; flex-direction: column;
+  padding: var(--sp-5) var(--sp-3) var(--sp-3);
+  position: relative; z-index: 2;
+}
+
+/* 品牌标记：一个实心方块 + 名字 */
+.brand {
+  display: flex; align-items: center; gap: 10px;
+  padding: 0 var(--sp-2) var(--sp-6);
+}
+.brand-mark {
+  font-family: var(--mono); font-weight: 700; font-size: 11px;
+  letter-spacing: -.02em;
+  background: var(--accent);
+  color: #fff;
+  width: 26px; height: 26px;
+  display: flex; align-items: center; justify-content: center;
+  border-radius: var(--radius-sm);
+}
+.brand-text {
+  font-weight: 600; font-size: 13px; color: var(--sidebar-text);
+  letter-spacing: -.01em;
+}
+
+/*
+ * 导航
+ * ------------------------------------------------------------
+ * 分组标签用极弱的小字 —— 它是**路标**，
+ * 不该跟导航项抢注意力。
+ */
+.nav {
+  display: flex; flex-direction: column; gap: 1px;
+}
+.nav-group {
+  font-size: 10px; font-weight: 600; letter-spacing: .07em;
+  color: var(--sidebar-text-3);
+  padding: var(--sp-4) var(--sp-2) var(--sp-1);
+  text-transform: uppercase;
+}
+.nav-group:first-child { padding-top: 0; }
+
+.sidebar-foot {
+  margin-top: auto;
+  border-top: 1px solid var(--sidebar-border);
+  padding-top: var(--sp-2);
+  margin-inline: var(--sp-1);
+}
+
+/*
+ * 导航项
+ * ------------------------------------------------------------
+ * 横向：图标在左，文字在右。
+ * 竖排图标更「现代」，但九个导航项会撑爆侧栏，
+ * 而且中文标签本来就短，横向更紧凑。
+ */
+/*
+ * 导航项
+ * ------------------------------------------------------------
+ * 选中态用**淡底 + 主色字**，不是实心块 ——
+ * 实心蓝块在一列里太抢，而且九个导航项里只亮一个，
