@@ -398,3 +398,103 @@ kbd {
 .page-sub {
   color: var(--text-3); font-size: 12.5px;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+
+/*
+ * 指标（并进标题行）
+ * ------------------------------------------------------------
+ * **不是四个方块，是一行数字。**
+ * 数字大、标签小、竖线分隔 —— 像一句摘要，不像四张卡片。
+ */
+.ov-stats {
+  display: flex; align-items: baseline; gap: 0;
+  padding-left: var(--sp-1);
+}
+.ov-stat {
+  display: flex; align-items: baseline; gap: 5px;
+  padding: 0 var(--sp-3);
+  border: none; background: none; text-align: left;
+  font: inherit; color: var(--text-3); font-size: 12px;
+  border-radius: var(--radius-sm);
+  transition: color .12s, background .12s;
+}
+.ov-stat + .ov-stat { border-left: 1px solid var(--border); }
+.ov-stat b {
+  font-size: 17px; font-weight: 650; color: var(--text);
+  font-variant-numeric: tabular-nums; letter-spacing: -.02em;
+}
+.ov-stat.warn b { color: var(--warn); }
+.ov-stat.danger b { color: var(--danger); }
+.ov-stat.clickable { cursor: pointer; }
+.ov-stat.clickable:hover { background: var(--surface-2); color: var(--text-2); }
+
+/*
+ * 模式切换（清单 / 拓扑）
+ * ------------------------------------------------------------
+ * 一组按钮，不是一排筛选片 —— 它是**视图切换**，不是筛选。
+ * 所以做成一个带底色的分段控件。
+ */
+.ov-modes {
+  display: inline-flex; gap: 0;
+  border: 1px solid var(--border); border-radius: var(--radius-sm);
+  background: var(--surface-2); padding: 2px;
+}
+.ov-modes button {
+  padding: 4px 11px; border-radius: var(--radius-xs);
+  font-size: 12px; color: var(--text-2); white-space: nowrap;
+  transition: background .12s, color .12s;
+}
+.ov-modes button:hover { color: var(--text); }
+.ov-modes button.on {
+  background: var(--surface); color: var(--text); font-weight: 550;
+  box-shadow: var(--shadow-xs);
+}
+
+/*
+ * 指标
+ * ------------------------------------------------------------
+ * 这些数字是「这一页的一句话答案」。
+ *
+ * **不是四个带边框的方块**，是一行数字：
+ * 数字大、标签小、竖线分隔。
+ *
+ * 为什么：方块版是**四个盒子** —— 页面顶部于是变成
+ * 「标题条 + 指标条 + 工具条」三条横杠，全是横的，看不出主次。
+ * 并进标题行之后，左边是身份、右边是数字，一眼扫过去就知道什么情况。
+ *
+ * 见 `.ov-stats` / `.ov-stat`。
+ */
+
+/* 小节标题：一条细线 + 字，不是又一个大标题 */
+/*
+ * 小节标题
+ * ------------------------------------------------------------
+ * 一行小标题 + 一条延伸到右边的细线。
+ * 线的作用是**把这一节跟下面分开**，不是装饰 ——
+ * 所以它要很淡，而且从标题**后面**开始（标题前留白），
+ * 不然看起来像标题被划掉了。
+ */
+.section-title {
+  display: flex; align-items: baseline; gap: 10px;
+  font-size: 11px; font-weight: 620; color: var(--text-3);
+  margin: var(--sp-6) 0 var(--sp-3);
+  letter-spacing: .06em; text-transform: uppercase;
+}
+.section-title::after {
+  content: ''; flex: 1; height: 1px; background: var(--border);
+  align-self: center;
+}
+.section-title .muted {
+  font-weight: 400; text-transform: none; letter-spacing: 0;
+  font-size: 11.5px; order: 3;
+}
+.section-title code {
+  font-family: var(--mono); text-transform: none; letter-spacing: 0;
+  font-size: 11px; color: var(--text-2);
+  background: var(--surface-3); padding: 1px 6px; border-radius: var(--radius-xs);
+}
+
+/*
+ * 工具条
+ * ------------------------------------------------------------
+ * 分三段：**筛选** / **搜索** / **动作**。
