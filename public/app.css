@@ -298,3 +298,103 @@ kbd {
  * ------------------------------------------------------------
  * 选中态用**淡底 + 主色字**，不是实心块 ——
  * 实心蓝块在一列里太抢，而且九个导航项里只亮一个，
+ * 剩下的灰字反而显得像禁用。
+ *
+ * 圆角跟 Radix 的做法一致：小圆角（6px），
+ * 配上方形图标 —— 圆润 + 方角 = 干净。
+ */
+.nav-item {
+  position: relative;
+  display: flex; align-items: center; gap: 9px; width: 100%;
+  padding: 6px 8px; border-radius: var(--radius-sm);
+  color: var(--sidebar-text-2); text-align: left; font-size: 12.5px;
+  transition: background .13s, color .13s;
+}
+.nav-item:hover { background: var(--sidebar-hover); color: var(--sidebar-text); }
+.nav-item.active {
+  background: var(--sidebar-active-bg);
+  color: var(--sidebar-active-text);
+  font-weight: 500;
+}
+.nav-ico {
+  width: 16px; text-align: center; font-size: 12.5px;
+  opacity: .7; line-height: 1;
+  flex: none;
+}
+.nav-item.active .nav-ico { opacity: 1; }
+.nav-item:hover .nav-ico { opacity: .9; }
+
+.body { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+
+/*
+ * 顶栏
+ * ============================================================
+ * 一条窄条，但**有厚度** —— 它是应用的「外壳」，
+ * 不是内容的一部分。所以它比内容区亮一点（有阴影浮起来）。
+ *
+ * 搜索在左（最高频动作），存储路径在右
+ * （「我在哪」的答案，平时不重要所以做得很轻）。
+ */
+.topbar {
+  height: var(--topbar-h); flex: 0 0 var(--topbar-h);
+  display: flex; align-items: center; gap: var(--sp-3);
+  padding: 0 var(--sp-5);
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  position: sticky; top: 0; z-index: 30;
+}
+.search-trigger {
+  display: flex; align-items: center; gap: 9px; width: 340px;
+  padding: 6px 11px;
+  border: 1px solid var(--border); border-radius: var(--radius-sm);
+  background: var(--surface-2); color: var(--text-3); font-size: 12.5px;
+  transition: border-color .13s, background .13s;
+}
+.search-trigger:hover {
+  border-color: var(--border-strong); background: var(--surface);
+}
+.search-placeholder { flex: 1; text-align: left; }
+.search-ico { font-size: 14px; opacity: .65; }
+.search-trigger kbd { background: var(--surface); box-shadow: var(--shadow-xs); }
+
+.topbar-right { margin-left: auto; display: flex; align-items: center; gap: var(--sp-3); }
+.store-path {
+  font-family: var(--mono); font-size: 11px; color: var(--text-4);
+  max-width: 380px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.icon-btn {
+  width: 32px; height: 32px; border-radius: var(--radius-sm);
+  color: var(--text-2); font-size: 15px; line-height: 1;
+  display: inline-flex; align-items: center; justify-content: center;
+  transition: background .13s, color .13s;
+}
+.icon-btn:hover { background: var(--surface-2); color: var(--text); }
+
+.main { flex: 1; overflow: auto; padding: var(--sp-6) var(--sp-6) 80px; }
+.main > * { max-width: 1520px; }
+
+/* --------------------------------------------------------- 通用 */
+
+/*
+ * 页面标题区
+ * ------------------------------------------------------------
+ * 一行放三样东西：**身份**（标题+副题）、**摘要**（指标）、**动作**。
+ *
+ * 之前指标是单独一排方块 —— 于是页面顶部是「标题条 + 指标条 + 工具条」
+ * 三条横杠，全是横的，看不出主次。
+ * 现在指标**并进标题行**，标题左边是身份，右边是数字，
+ * 一眼扫过去就知道：这是什么情况。
+ */
+.page-head {
+  display: flex; align-items: center; gap: var(--sp-5);
+  margin-bottom: var(--sp-4); flex-wrap: wrap;
+}
+.page-id { display: flex; align-items: baseline; gap: var(--sp-3); min-width: 0; }
+.page-title {
+  font-size: 18px; font-weight: 650; margin: 0;
+  letter-spacing: -.02em; color: var(--text);
+  white-space: nowrap;
+}
+.page-sub {
+  color: var(--text-3); font-size: 12.5px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
