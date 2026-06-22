@@ -498,3 +498,103 @@ kbd {
  * 工具条
  * ------------------------------------------------------------
  * 分三段：**筛选** / **搜索** / **动作**。
+ *
+ * 之前全塞在一个 flex 里，筛选项、输入框、按钮混成一排 ——
+ * 眼睛分不出「哪些是筛选、哪些是操作」。
+ * 现在筛选片在左成组、搜索框在中间、动作在右，
+ * 各自成块，间距也拉开。
+ */
+.toolbar {
+  display: flex; align-items: center; gap: var(--sp-3);
+  margin-bottom: var(--sp-4); flex-wrap: wrap;
+}
+.tb-filters { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.tb-actions { display: flex; align-items: center; gap: 6px; }
+.tb-q {
+  width: 230px; height: 30px;
+  background: var(--surface);
+}
+.tb-count { margin-left: auto; font-size: 12px; }
+
+/*
+ * 筛选片
+ * ============================================================
+ * 未选中 = 一颗**灰白的药丸**，几乎隐形。
+ * 选中 = 实心主色 —— 一眼看出当前过滤了什么。
+ *
+ * 用药丸形（999px）而不是方角：筛选片是「点一下就换」的轻量控件，
+ * 圆角让它显得轻。
+ */
+.chip {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 4px 11px;
+  border: 1px solid var(--border); border-radius: var(--radius-sm);
+  background: var(--surface); color: var(--text-2);
+  font-size: 12px; font-weight: 500; white-space: nowrap;
+  transition: border-color .13s, background .13s, color .13s;
+}
+.chip:hover {
+  border-color: var(--border-strong); color: var(--text);
+  background: var(--surface-2);
+}
+.chip.on {
+  background: var(--accent); border-color: var(--accent);
+  color: #fff; font-weight: 500;
+}
+.chip.on:hover {
+  background: var(--accent-hover); border-color: var(--accent-hover); color: #fff;
+}
+.chip .x { margin-left: 1px; opacity: .7; font-size: 10px; }
+.chip .x:hover { opacity: 1; }
+/* 下拉箭头：提示「点开有得选」 */
+.chip .cv { margin-left: 1px; opacity: .5; font-size: 9px; }
+.chip:hover .cv { opacity: .8; }
+.chip.on .cv { display: none; }
+
+input[type="text"], input[type="search"], input[type="password"], select, textarea {
+  padding: 6px 10px;
+  border: 1px solid var(--border); border-radius: var(--radius-sm);
+  background: var(--surface); color: var(--text); outline: none;
+  transition: border-color .12s, box-shadow .12s;
+}
+input:hover, select:hover, textarea:hover { border-color: var(--border-strong); }
+input:focus, select:focus, textarea:focus {
+  border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft);
+}
+input::placeholder { color: var(--text-4); }
+
+/*
+ * 按钮
+ * ------------------------------------------------------------
+ * 三档：主（强调）/ 次（常规）/ 幽灵（不抢戏）。
+ * 默认按钮不该跟标题抢注意力。
+ */
+/*
+ * 按钮
+ * ============================================================
+ * 三档，各有明确的角色：
+ *
+ *   **primary** —— 页面上的那个「做这件事」的动作。
+ *       实心主色，带一点点投影（它要显得「可按」）。
+ *   **默认** —— 次要动作。白底、细边、弱文字。
+ *       它不该跟标题抢注意力。
+ *   **ghost** —— 表格行里的小按钮。无边，悬停才显形。
+ *
+ * 一条铁律：默认按钮的文字是 `--text-2` 而不是 `--text` ——
+ * 按钮多的时候，全用深色字就成了一片噪音。
+ */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  padding: 6px 12px;
+  border: 1px solid var(--border); border-radius: var(--radius-sm);
+  background: var(--surface); color: var(--text-2);
+  font-size: 12.5px; font-weight: 500; white-space: nowrap;
+  transition: border-color .13s, background .13s, color .13s, box-shadow .13s;
+}
+.btn:hover {
+  border-color: var(--border-strong);
+  background: var(--surface-2); color: var(--text);
+}
+.btn.primary {
+  background: var(--accent); border-color: var(--accent); color: #fff;
+  font-weight: 500;
