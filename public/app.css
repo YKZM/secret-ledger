@@ -598,3 +598,103 @@ input::placeholder { color: var(--text-4); }
 .btn.primary {
   background: var(--accent); border-color: var(--accent); color: #fff;
   font-weight: 500;
+  box-shadow: 0 1px 2px rgba(37,99,235,.24);
+}
+.btn.primary:hover {
+  background: var(--accent-hover); border-color: var(--accent-hover); color: #fff;
+  box-shadow: 0 1px 3px rgba(37,99,235,.3);
+}
+.btn.danger { color: var(--danger); border-color: var(--border); }
+.btn.danger:hover {
+  background: var(--danger-soft); border-color: var(--danger-line); color: var(--danger);
+}
+.btn.ghost {
+  background: transparent; border-color: transparent; color: var(--text-3);
+}
+.btn.ghost:hover { background: var(--surface-2); border-color: transparent; color: var(--text); }
+.btn:disabled { opacity: .4; cursor: not-allowed; transform: none; }
+.btn.sm { padding: 4px 10px; font-size: 11.5px; border-radius: var(--radius-xs); }
+
+/*
+ * 卡片
+ * ============================================================
+ * 卡片是**内容的容器**，不是装饰。
+ *
+ * 边框是它的主要轮廓，阴影只是让它从冷灰底上「浮」一点点。
+ * 阴影给重了，一屏卡片就变成一堆漂浮的盒子。
+ */
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-xs);
+  overflow: hidden;
+  transition: border-color .14s, box-shadow .14s;
+}
+.card-pad { padding: var(--sp-4) var(--sp-5); }
+
+/* 小工具按钮（表格行里的那两个小图标） */
+.act {
+  width: 24px; height: 24px; border-radius: var(--radius-xs);
+  color: var(--text-3); font-size: 13px; line-height: 1;
+  display: inline-flex; align-items: center; justify-content: center;
+  transition: background .12s, color .12s;
+}
+.act:hover { background: var(--surface-3); color: var(--text); }
+.act.danger:hover { background: var(--danger-soft); color: var(--danger); }
+
+/* --------------------------------------------------------- 表格 */
+
+/*
+ * 表格
+ * ------------------------------------------------------------
+ * 三件事让它不「灰」：
+ *   1. **行高松一点** —— 挤在一起的行看着像日志，不像界面
+ *   2. **行分隔线很淡** —— 分隔靠留白，不靠画线
+ *   3. **表头抬起来** —— 一个小色块 + 淡底，让它像「盖子」
+ */
+.table-wrap { overflow-x: auto; }
+table.grid { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 13px; }
+table.grid th, table.grid td {
+  padding: 8px var(--sp-4); text-align: left;
+  border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+}
+table.grid thead th {
+  position: sticky; top: 0; z-index: 1;
+  background: var(--surface-2);
+  font-size: 10.5px; font-weight: 620; color: var(--text-3);
+  letter-spacing: .06em; text-transform: uppercase;
+  border-bottom: 1px solid var(--border-strong);
+  user-select: none;
+  padding-top: 9px; padding-bottom: 9px;
+}
+table.grid thead th:first-child { border-top-left-radius: 0; }
+table.grid thead th.sortable { cursor: pointer; }
+table.grid thead th.sortable:hover { color: var(--text-2); }
+table.grid thead th .arrow { color: var(--accent); margin-left: 4px; font-size: 9px; }
+table.grid tbody tr { transition: background .1s; }
+table.grid tbody tr:hover { background: var(--surface-2); }
+table.grid tbody tr.sel { background: var(--accent-soft); }
+/* 最后一行不要分隔线 —— 它下面是卡片边，不需要线 */
+table.grid tbody tr:last-child td { border-bottom: none; }
+table.grid td.check, table.grid th.check { width: 36px; padding-right: 0; }
+table.grid td.num { font-variant-numeric: tabular-nums; }
+table.grid td.mono, table.grid td .mono {
+  font-family: var(--mono); font-size: 12px;
+}
+.c-name { font-weight: 580; color: var(--text); }
+.c-sub { color: var(--text-3); font-size: 11.5px; }
+.empty { padding: 56px 20px; text-align: center; color: var(--text-3); }
+.empty b { display: block; color: var(--text-2); margin-bottom: 6px; font-weight: 600; font-size: 13.5px; }
+
+/*
+ * 徽章
+ * ------------------------------------------------------------
+ * 徽章是**状态**，所以底色浅、文字深 —— 一眼能读出「这里是什么状态」。
+ */
+/*
+ * 徽章
+ * ============================================================
+ * 状态徽章 = **浅底 + 深字 + 一道同色左边框**。
+ * 左边框让颜色在密集排列时也能一眼分开
