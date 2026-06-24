@@ -698,3 +698,103 @@ table.grid td.mono, table.grid td .mono {
  * ============================================================
  * 状态徽章 = **浅底 + 深字 + 一道同色左边框**。
  * 左边框让颜色在密集排列时也能一眼分开
+ * （一排浅色底色块混在一起就分不清了）。
+ */
+.badge {
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 1px 8px; border-radius: var(--radius-xs);
+  font-size: 11px; font-weight: 550; line-height: 1.7;
+  letter-spacing: .01em;
+  border: 1px solid transparent;
+}
+.badge.ok { background: var(--ok-soft); color: var(--ok); }
+.badge.warn { background: var(--warn-soft); color: var(--warn); }
+.badge.danger { background: var(--danger-soft); color: var(--danger); }
+.badge.muted { background: var(--surface-2); color: var(--text-3); border-color: var(--border); }
+/* 状态胶囊：是个按钮，能点开看差异 */
+.badge.pill {
+  border: none; cursor: pointer; font: inherit; font-weight: 560;
+  font-size: 11px; line-height: 1.65;
+  transition: filter .12s, box-shadow .12s;
+}
+.badge.pill:hover { filter: brightness(.96); box-shadow: 0 0 0 2px var(--accent-soft); }
+.badge.quiet {
+  background: var(--surface-2); color: var(--text-3);
+  border: 1px solid var(--border);
+}
+.badge.quiet:hover { color: var(--text-2); border-color: var(--border-strong); }
+
+/* 标签：中性，不抢状态色的位置 */
+.tag {
+  display: inline-block; padding: 0 7px; margin-right: 4px;
+  border: 1px solid var(--border); border-radius: var(--radius-xs);
+  font-size: 10.5px; color: var(--text-2); background: var(--surface-2);
+  letter-spacing: .01em;
+}
+.muted { color: var(--text-3); }
+.mono { font-family: var(--mono); }
+.nowrap { white-space: nowrap; }
+.spread { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.scroll-x { overflow-x: auto; }
+
+.selection-bar {
+  position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%);
+  display: flex; align-items: center; gap: var(--sp-3); z-index: 40;
+  padding: 9px 16px; border-radius: var(--radius);
+  background: var(--surface); border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-lg);
+}
+.selection-bar b { font-variant-numeric: tabular-nums; }
+
+/* --------------------------------------------------------- 抽屉 */
+
+/*
+ * 抽屉：右边滑出来的一块面板。
+ * 头部**不画分隔线** —— 标题靠字重、副题靠留白跟下面的内容分开；
+ * 只有底部操作条留一条线，因为它得把「这里是另一个区域」说清楚。
+ */
+/*
+ * 遮罩
+ * ------------------------------------------------------------
+ * 抽屉和差异台是**停靠**在内容旁边，不是盖在上面 ——
+ * 所以遮罩要很淡（0.2 左右），只做「压一下」的效果，
+ * 别把左边的表格变成半截看不见。
+ */
+.drawer-scrim {
+  position: fixed; inset: 0; background: var(--scrim); opacity: .55;
+  z-index: 50; animation: fade .16s ease;
+}
+.drawer {
+  position: fixed; top: 0; right: 0; bottom: 0; width: 540px; max-width: 92vw;
+  background: var(--surface); border-left: 1px solid var(--border);
+  z-index: 51; display: flex; flex-direction: column;
+  box-shadow: var(--shadow-lg); animation: slidein .15s cubic-bezier(.2,.7,.3,1);
+}
+@keyframes slidein { from { transform: translateX(24px); opacity: .4; } }
+@keyframes fade { from { opacity: 0; } }
+
+/* 头部：先看名字，再看标签 —— 标题重，副题轻 */
+.drawer-head {
+  padding: var(--sp-4) var(--sp-5);
+  display: flex; align-items: flex-start; gap: var(--sp-3);
+}
+.drawer-title {
+  font-size: 16px; font-weight: 650; color: var(--text);
+  letter-spacing: -.01em; margin: 0 0 var(--sp-1);
+}
+.drawer-meta {
+  color: var(--text-3); font-size: 12px;
+  display: flex; gap: var(--sp-2); flex-wrap: wrap; align-items: center;
+}
+.drawer-body {
+  flex: 1; overflow: auto; min-height: 0;
+  padding: 0 var(--sp-5) var(--sp-8);
+}
+/* 底部操作条：淡底 + 一条顶线，跟上面的滚动区分开 */
+.drawer-foot {
+  flex: none;
+  padding: var(--sp-3) var(--sp-5);
+  border-top: 1px solid var(--border);
+  display: flex; gap: var(--sp-2);
+  background: var(--surface-2);
+}
