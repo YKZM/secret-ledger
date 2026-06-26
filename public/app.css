@@ -898,3 +898,103 @@ body.drawer-open .bench { right: 540px; border-right: 1px solid var(--border); }
 }
 .env-tab:hover { color: var(--text); }
 .env-tab.on { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+.env-tab .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--text-3); }
+.env-tab .dot.drift { background: var(--danger); }
+.env-tab .dot.ok { background: var(--ok); }
+.env-tab .dot.gap { background: var(--warn); }
+.env-tab .dot.changed { background: var(--text-3); }
+.env-tab .dot.empty { background: var(--border-strong); }
+
+.meta-grid {
+  display: grid; grid-template-columns: auto 1fr; gap: 5px 14px;
+  padding: 11px 13px; background: var(--surface-2);
+  border: 1px solid var(--border); border-radius: var(--radius); margin-bottom: 14px;
+}
+.meta-grid dt { color: var(--text-3); font-size: 12px; }
+.meta-grid dd { margin: 0; font-size: 12.5px; word-break: break-all; }
+
+/*
+ * 变量表
+ * ------------------------------------------------------------
+ * 一行一个单元，所以**不画行分隔线** —— 分组靠留白。
+ * 悬停时整行浮起一层淡底，视线跟着鼠标走，不用盯着字找行。
+ */
+.vars {
+  width: 100%; border-collapse: separate; border-spacing: 0;
+  font-size: 12.5px;
+}
+.vars th {
+  text-align: left; padding: var(--sp-1) var(--sp-3);
+  color: var(--text-3); font-size: 11px; font-weight: 600;
+  letter-spacing: .04em;
+  border-bottom: 1px solid var(--border);
+}
+.vars td {
+  padding: var(--sp-2) var(--sp-3);
+  vertical-align: middle;
+}
+.vars tbody tr { transition: background .1s; }
+.vars tbody tr:hover { background: var(--surface-2); }
+/* 变量名：等宽，它是这一行的锚 */
+.vars td.k {
+  font-family: var(--mono); font-size: 12px; color: var(--text);
+  width: 42%; word-break: break-all;
+}
+/* 值：等宽 + 数字对齐 + 右对齐 —— 长短不一的值排成一条竖边 */
+.vars td.v {
+  font-family: var(--mono); font-size: 12px; color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  word-break: break-all;
+}
+/* 密钥的值不是内容，是「这里有个东西」 —— 弱化 */
+.vars td.v.secret { color: var(--text-4); letter-spacing: .5px; user-select: none; }
+.vars td.v.revealed { color: var(--danger); user-select: none; }
+/* 操作列：跟值之间留一点空，别贴着 */
+.vars td.a { width: 74px; text-align: right; white-space: nowrap; padding-left: var(--sp-3); }
+.vars input.cell {
+  width: 100%; font-family: var(--mono); font-size: 12px; padding: 3px 6px;
+}
+/* 通用输入框（抽屉行内编辑、schema 版本行共用一套外观） */
+input.cell {
+  width: 100%; font-family: var(--mono); font-size: 12px; padding: 4px 8px;
+  background: var(--surface); color: var(--text);
+  border: 1px solid var(--border); border-radius: var(--radius-sm); outline: none;
+}
+input.cell:focus { border-color: var(--accent); }
+input.cell::placeholder { color: var(--text-4); }
+
+/* --------------------------------------------------------- 浮层 */
+
+/*
+ * 浮层
+ * ============================================================
+ * 遮罩用 `--scrim`，带一点模糊 —— 模糊让底下的内容
+ * 明确「退到后面去了」，而不只是「变暗了」。
+ *
+ * 浮层卡片本身用**大圆角 + 重阴影**：
+ * 它是这一瞬间唯一该被看到的东西，所以它得真的浮起来。
+ */
+.overlay {
+  position: fixed; inset: 0; z-index: 60;
+  background: var(--scrim); backdrop-filter: blur(2px);
+  display: flex; align-items: flex-start; justify-content: center;
+  padding: 11vh 20px 20px; animation: fade .13s ease;
+}
+
+/*
+ * 搜索浮层（⌘K）
+ * ------------------------------------------------------------
+ * 宽一点（640）—— 它要装下「变量名 + 位置 + 值」三栏。
+ */
+.cmdk {
+  width: 100%; max-width: 640px; background: var(--surface);
+  border: 1px solid var(--border-strong); border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg); overflow: hidden;
+  display: flex; flex-direction: column; max-height: 66vh;
+  animation: pop .14s cubic-bezier(.2,.8,.3,1);
+}
+@keyframes pop { from { transform: translateY(-6px) scale(.99); opacity: .5; } }
+
+.cmdk-input {
+  display: flex; align-items: center; gap: 11px;
