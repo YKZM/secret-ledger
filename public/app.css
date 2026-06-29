@@ -1198,3 +1198,103 @@ table.diff tbody tr:last-child td { border-bottom: none; }
 .switch-row input { margin: 3px 0 0; accent-color: var(--accent); }
 .switch-row .d { color: var(--text-3); font-size: 11.5px; }
 .switch-row.on .d { color: var(--danger); }
+
+/* 预览：像一段真实的文件 */
+pre.preview {
+  margin: var(--sp-3) 0 0; padding: var(--sp-3) var(--sp-4);
+  background: var(--surface-2);
+  border: 1px solid var(--border); border-radius: var(--radius);
+  font-family: var(--mono); font-size: 11.5px; max-height: 320px;
+  overflow: auto; white-space: pre; line-height: 1.6;
+  color: var(--text-2);
+}
+
+/* --------------------------------------------------------- 其他 */
+
+/*
+ * 表单行
+ * ------------------------------------------------------------
+ * 标签左对齐、固定宽度；输入框撑满。
+ * 行与行之间靠**间距**分开，不画横线 ——
+ * 一堆横线会把表单切成条，读起来断断续续。
+ */
+.kv-row {
+  display: flex; gap: var(--sp-3); align-items: center;
+  padding: var(--sp-2) 0;
+}
+.kv-row label {
+  width: 92px; flex: 0 0 92px;
+  color: var(--text-2); font-size: 12.5px;
+}
+.kv-row input, .kv-row select { flex: 1; min-width: 0; }
+
+/*
+ * 提示条
+ * ------------------------------------------------------------
+ * 用来放「现在这个状态意味着什么」这类解释。
+ * 浅底 + 左侧一道色条 —— 语气比纯色块温和，但仍然读得出轻重。
+ */
+.toasts {
+  position: fixed; right: var(--sp-5); bottom: var(--sp-5); z-index: 90;
+  display: flex; flex-direction: column; gap: var(--sp-2); align-items: flex-end;
+}
+.toast {
+  padding: 10px 15px; border-radius: var(--radius);
+  font-size: 12.5px; color: var(--text);
+  background: var(--surface); border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-pop); animation: fade .14s ease;
+  max-width: 380px;
+}
+.toast.err { color: var(--danger); background: var(--danger-soft); border-color: var(--danger-line); }
+.toast.ok { color: var(--ok); background: var(--ok-soft); border-color: var(--ok-line); }
+
+.inline-note {
+  padding: 10px 13px; border-radius: var(--radius); font-size: 12px;
+  background: var(--warn-soft); color: var(--warn); border: 1px solid var(--warn-line);
+}
+.inline-note.danger { background: var(--danger-soft); color: var(--danger); border-color: var(--danger-line); }
+.inline-note.warn { background: var(--warn-soft); color: var(--warn); border-color: var(--warn-line); }
+
+/* ---------------------------------------------------------- 变更历史 */
+
+.hist-empty { font-size: 12px; color: var(--text-3); margin-bottom: var(--sp-2); }
+
+/*
+ * 历史列表
+ * ------------------------------------------------------------
+ * 一行一版，所以每版是**一个淡底单元**，不是一行带框的表格。
+ * 版本号给一个小胶囊 —— 它是这一行最该先被认出来的东西。
+ */
+.hist-list {
+  display: flex; flex-direction: column; gap: var(--sp-1);
+}
+.hist-row {
+  display: flex; align-items: center; gap: var(--sp-3);
+  padding: var(--sp-2) var(--sp-3);
+  font-size: 12px; cursor: pointer;
+  background: var(--surface-2);
+  border-radius: var(--radius-sm);
+  transition: background .12s;
+}
+.hist-row:hover { background: var(--surface-3); }
+.hist-row.on { background: var(--accent-soft); }
+/* 展开的那一版：底再沉一点，但仍然是「淡底」不是「框」 */
+.hist-row.open { background: var(--surface-3); }
+.hist-caret { color: var(--text-4); width: 10px; flex: none; font-size: 10px; }
+.hist-row:hover .hist-caret { color: var(--text-3); }
+.hist-row .act { flex: none; }
+
+/* 版本号：一个小胶囊，等宽 —— 一眼扫过去先看到「到第几版了」 */
+.hist-id {
+  flex: none; width: 38px;
+  display: inline-flex; align-items: center; justify-content: center;
+  padding: 1px 7px;
+  font-family: var(--mono); font-size: 11px; font-weight: 600;
+  color: var(--text-2);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xs);
+}
+.hist-row.on .hist-id {
+  color: var(--accent);
+  background: var(--surface);
