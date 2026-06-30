@@ -1298,3 +1298,103 @@ pre.preview {
 .hist-row.on .hist-id {
   color: var(--accent);
   background: var(--surface);
+  border-color: var(--accent-line);
+}
+/* 时间戳：弱化，只作参照 */
+.hist-time {
+  color: var(--text-4); width: 82px; flex: none;
+  font-family: var(--mono); font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.hist-sum {
+  flex: 1; color: var(--text-2); min-width: 0;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+/* 加/删/改：颜色只在这里表达状态 */
+.hist-delta {
+  flex: none; font-size: 11px; font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+.hist-delta .add { color: var(--ok); }
+.hist-delta .del { color: var(--danger); }
+.hist-delta .mod { color: var(--warn); }
+
+/* 某一版就地展开：这一版自己改了什么 */
+.hist-exp {
+  padding: var(--sp-3) var(--sp-4) var(--sp-3) var(--sp-8);
+  background: var(--surface-2);
+  border-radius: var(--radius-sm);
+  font-size: 12px;
+}
+.hist-exp-head {
+  color: var(--text-3); font-size: 11px; margin-bottom: var(--sp-2);
+}.hx {
+  display: flex; align-items: baseline; gap: var(--sp-2);
+  padding: var(--sp-1) 0; font-size: 12px;
+}
+.hx-op { width: 12px; flex: none; font-family: var(--mono); font-weight: 700; }
+.hx.add .hx-op { color: var(--ok); }
+.hx.del .hx-op { color: var(--danger); }
+.hx.mod .hx-op { color: var(--warn); }
+.hx-k {
+  color: var(--text); flex: 0 0 auto; max-width: 45%;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.hx-v {
+  color: var(--text-2); min-width: 0;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.hx-v i { font-style: normal; color: var(--text-3); margin: 0 3px; }
+
+.hist-actions {
+  display: flex; gap: var(--sp-2); margin-top: var(--sp-3); flex-wrap: wrap;
+}
+
+.version-banner {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3);
+  margin: var(--sp-3) 0 var(--sp-1);
+  padding: var(--sp-2) var(--sp-3);
+  font-size: 12px;
+  background: var(--accent-soft); color: var(--text);
+  border-radius: var(--radius);
+}
+
+.version-diff { margin-top: var(--sp-4); }
+.version-diff .grid.compact th, .version-diff .grid.compact td { font-size: 12px; }
+
+/*
+ * schema 版本线
+ * ------------------------------------------------------------
+ * 一条竖线串起每一版，圆点带**状态**：
+ *   最新的那版 = 主色（就是现在在用的）
+ *   中间推过的版 = 绿（版本往前走过了）
+ *   最初起头那版 = 极弱（它是起点，不是「一次推进」）
+ */
+.schema-row { display: flex; gap: var(--sp-2); margin-bottom: var(--sp-3); }
+.schema-row .cell { flex: 1; }
+.schema-row .cell:first-child { flex: 0 0 110px; }
+
+.schema-hist {
+  position: relative;
+  font-size: 11.5px; color: var(--text-2);
+  padding-left: var(--sp-5);
+}
+/* 那条串起所有版本的竖线 */
+.schema-hist::before {
+  content: ''; position: absolute;
+  left: 4px; top: 8px; bottom: 8px;
+  width: 1px; background: var(--border);
+}
+.schema-hist > div {
+  position: relative;
+  padding: var(--sp-2) 0;
+  display: flex; gap: var(--sp-3); align-items: baseline;
+}
+/* 圆点：状态色 */
+.schema-hist > div::before {
+  content: ''; position: absolute;
+  left: calc(-1 * var(--sp-5) + 1px); top: 13px;
+  width: 7px; height: 7px; border-radius: 50%;
+  background: var(--ok);
+  box-shadow: 0 0 0 3px var(--surface);
+}
