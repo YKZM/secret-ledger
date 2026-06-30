@@ -1398,3 +1398,103 @@ pre.preview {
   background: var(--ok);
   box-shadow: 0 0 0 3px var(--surface);
 }
+/* 起点：极弱 —— 它不是一次「推进」，是那一版的诞生 */
+.schema-hist > div:last-child:not(:first-child)::before { background: var(--text-4); }
+/* 当前在用的那一版：主色（放在最后写，权重相同就它赢） */
+.schema-hist > div:first-child::before {
+  background: var(--accent);
+  box-shadow: 0 0 0 3px var(--surface), 0 0 0 4px var(--accent-soft);
+}
+.schema-hist > div > span:first-child {
+  color: var(--text); font-family: var(--mono); font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+.schema-hist .muted { color: var(--text-3); }
+
+/* ---------------------------------------------------------- 凭据台账 */
+
+/*
+ * 表单网格
+ * ------------------------------------------------------------
+ * 标签在上、输入框在下 —— 一个字段一个单位，
+ * 比「标签在左」更省心（尤其标签长的时候）。
+ */
+.form-grid {
+  display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-3) var(--sp-4);
+}
+.form-grid label {
+  display: flex; flex-direction: column; gap: 5px;
+  font-size: 11.5px; color: var(--text-2); font-weight: 500;
+}
+.form-grid label.full { grid-column: 1 / -1; }
+.form-grid input[type="text"], .form-grid input[type="password"], .form-grid select {
+  font-family: var(--mono); font-size: 12.5px; padding: 6px 10px;
+  background: var(--surface); color: var(--text);
+  border: 1px solid var(--border); border-radius: var(--radius-sm); outline: none;
+  transition: border-color .12s, box-shadow .12s;
+}
+.form-grid input:hover, .form-grid select:hover { border-color: var(--border-strong); }
+.form-grid input:focus, .form-grid select:focus {
+  border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft);
+}
+.form-grid input::placeholder { color: var(--text-4); font-family: var(--mono); }
+
+.grid td.a { width: 96px; text-align: right; white-space: nowrap; }
+.grid td.a .act { cursor: pointer; }
+
+/*
+ * 密码复用
+ * ------------------------------------------------------------
+ * 一行一条，用「淡底 + hover」而不是横线。
+ * 指纹（那串十六进制）要弱化 —— 它是证据，不是内容。
+ */
+.reuse-row {
+  display: flex; align-items: baseline; gap: var(--sp-3); flex-wrap: wrap;
+  padding: 9px 11px; font-size: 12px;
+  border-radius: var(--radius-sm);
+  transition: background .12s;
+}
+.reuse-row:hover { background: var(--surface-2); }
+.reuse-row:last-of-type { border-bottom: none; }
+.reuse-fp { color: var(--text-4); font-size: 10.5px; font-family: var(--mono); }
+
+
+/* 回滚沙盘 */
+.rb-band {
+  margin-top: 12px; padding: 13px 14px;
+  background: var(--surface-2);
+  border: 1px solid var(--border-strong); border-radius: var(--radius);
+}
+.rb-head {
+  display: flex; align-items: baseline; gap: 10px;
+  margin-bottom: 9px;
+}
+.rb-title { font-size: 13px; font-weight: 650; }
+.rb-check {
+  display: flex; align-items: center; gap: 7px;
+  margin: 9px 0; font-size: 12px; cursor: pointer;
+}
+.rb-chip {
+  display: inline-block; margin: 0 3px 2px 0;
+  padding: 1px 7px; border-radius: var(--radius-xs);
+  font-family: var(--mono); font-size: 11px;
+  background: var(--warn-soft); color: var(--warn);
+}
+.rb-table { margin-top: 9px; }
+.rb-table td { font-size: 11.5px; }
+.rb-actions {
+  display: flex; align-items: center; gap: 8px; justify-content: flex-end;
+  margin-top: 12px;
+}
+
+/* 密钥文件结构预览 */
+.sfl-sum {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  margin-bottom: 10px; font-size: 11.5px;
+}
+.sfl {
+  font-family: var(--mono); font-size: 11.5px; line-height: 1.75;
+  max-height: 320px; overflow: auto;
+  border: 1px solid var(--border); border-radius: var(--radius);
+  background: var(--surface-2); padding: 8px 0;
+}
