@@ -1798,3 +1798,103 @@ pre.preview {
 .fan-exp-t {
   font-size: 11.5px; font-weight: 600; color: var(--text-2);
   margin-bottom: 6px;
+}
+.fan-exp-flow {
+  display: flex; align-items: baseline; gap: 7px; flex-wrap: wrap;
+  font-family: var(--mono); font-size: 11.5px;
+}
+.fan-exp-flow .wb-arrow { font-family: var(--sans); }
+.fan-exp-col .wb-pick { margin-top: 8px; padding-top: 7px; }
+
+/* 元数据就地编辑 */
+.meta-form {
+  display: grid; gap: 8px;
+  grid-template-columns: 1fr 1fr;
+  padding: 11px 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius);
+}
+.meta-form label {
+  display: flex; flex-direction: column; gap: 3px;
+  font-size: 11px; color: var(--text-3);
+}
+.meta-form input.cell {
+  font-family: var(--mono); font-size: 12.5px; padding: 5px 8px;
+  background: var(--surface); color: var(--text);
+  border: 1px solid var(--border); border-radius: 6px; outline: none;
+}
+.meta-form input.cell:focus { border-color: var(--accent); }
+.meta-form-actions {
+  grid-column: 1 / -1;
+  display: flex; gap: 7px; justify-content: flex-end;
+  padding-top: 3px;
+}
+@media (max-width: 560px) {
+  .meta-form { grid-template-columns: 1fr; }
+}
+
+/* 语义搜索：意图回显 + 示例问句 */
+.cmdk-intent {
+  display: flex; align-items: baseline; gap: 8px;
+  padding: 6px 15px 5px;
+  font-size: 11.5px; color: var(--text-2);
+  border-bottom: 1px solid var(--border);
+}
+.cmdk-intent b { color: var(--accent); font-weight: 650; }
+.cmdk-intent .muted { margin-left: auto; }
+
+.cmdk-examples {
+  display: flex; flex-wrap: wrap; gap: 6px;
+  justify-content: center;
+  margin-top: 12px;
+}
+.cmdk-ex {
+  font-family: var(--sans); font-size: 12px;
+  padding: 4px 11px; cursor: pointer;
+  background: var(--surface-2); color: var(--text-2);
+  border: 1px solid var(--border); border-radius: var(--radius-sm);
+}
+.cmdk-ex:hover {
+  background: var(--accent-soft); color: var(--accent);
+  border-color: var(--accent);
+}
+
+/* ══════════════════════════════════════════════════════════════════
+   时间机器
+   一条横轴切时间，泳道切组件 —— 列表和卡片都切不出这个维度。
+   ══════════════════════════════════════════════════════════════════ */
+
+.tm-overlay { z-index: 90; }
+.timebox {
+  width: min(1500px, 96vw);
+  height: min(900px, 94vh);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-lg);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.tm-head {
+  display: flex; align-items: center; gap: 14px;
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--border);
+  flex: 0 0 auto;
+}
+.tm-head-right { margin-left: auto; display: flex; align-items: center; gap: 12px; }
+.tm-head-right .muted { font-size: 12px; font-variant-numeric: tabular-nums; }
+
+/* ── 标尺 ───────────────────────────────────────────── */
+.tm-ruler-wrap {
+  flex: 0 0 auto;
+  padding: 20px 18px 8px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface-2);
+}
+.tm-ruler {
+  position: relative;
+  height: 46px;
+  margin: 0 12px;
