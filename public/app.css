@@ -2098,3 +2098,103 @@ pre.preview {
 @media (max-width: 900px) {
   .tm-main { grid-template-columns: minmax(0, 1fr); }
   .tm-detail { border-top: 1px solid var(--border); }
+  .tm-lane { grid-template-columns: 120px minmax(0, 1fr); }
+}
+
+/* ══════════════════════════════════════════════════════════════════
+   覆盖矩阵 —— 组件 × 环境
+   表格是按行看的，矩阵是按格子看的：缺口自己会跳出来。
+   ══════════════════════════════════════════════════════════════════ */
+
+.mx-wrap { overflow-x: auto; padding: 4px 0 10px; }
+
+.mx-grid {
+  border-collapse: separate;
+  border-spacing: 0;
+  min-width: max-content;
+}
+.mx-grid th, .mx-grid td {
+  padding: 0;
+  border-bottom: 1px solid var(--border);
+}
+
+/* 行首：组件名 */
+.mx-rowhead {
+  position: sticky; left: 0; z-index: 2;
+  background: var(--surface);
+  text-align: left;
+  padding: 0 var(--sp-4) 0 var(--sp-2) !important;
+  min-width: 176px;
+  max-width: 250px;
+  box-shadow: 1px 0 0 var(--border);
+}
+.mx-grid thead .mx-rowhead {
+  background: var(--surface-2); z-index: 3;
+  box-shadow: 1px 0 0 var(--border-strong);
+}
+.mx-name {
+  display: flex; align-items: baseline; gap: 7px;
+  padding: 9px 0;
+  cursor: pointer;
+}
+.mx-name:hover b { color: var(--accent); }
+.mx-name b { font-weight: 600; font-size: 13px; color: var(--text); }
+.mx-name .tag { font-size: 10px; }
+
+/* 列首：环境名 */
+.mx-colhead {
+  background: var(--surface-2);
+  padding: 9px var(--sp-3) !important;
+  text-align: center;
+  font-weight: 620; font-size: 11px;
+  color: var(--text-3);
+  text-transform: uppercase; letter-spacing: .04em;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.mx-colhead:hover { color: var(--accent); }
+.mx-colhead .mx-colcount {
+  display: block;
+  font-weight: 400; font-size: 10.5px; color: var(--text-4);
+  text-transform: none; letter-spacing: 0; margin-top: 1px;
+}
+
+/* 格子 */
+.mx-cell { padding: 4px !important; }
+.mx-box {
+  position: relative;
+  display: flex; flex-direction: column; gap: 4px;
+  padding: 9px 10px;
+  min-width: 120px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  border: 1px solid transparent;
+  transition: background .12s, border-color .12s;
+}
+.mx-box:hover { border-color: var(--accent-line); background: var(--surface-2); }
+.mx-box.sel { border-color: var(--accent); background: var(--accent-soft); }
+
+/* 四段角色条：地址 / 端口 / 用户 / 密码 */
+.mx-pips { display: flex; gap: 3px; }
+.mx-pip {
+  height: 6px; flex: 1;
+  border-radius: 2px;
+  background: var(--surface-3);
+}
+.mx-pip.on { background: var(--accent); }
+.mx-pip.on.sec { background: var(--warn); }
+
+.mx-meta {
+  display: flex; align-items: center; gap: 6px;
+  font-size: 10.5px; color: var(--text-4);
+  font-variant-numeric: tabular-nums;
+}
+.mx-meta .mx-n { color: var(--text-2); font-weight: 620; }
+.mx-box.empty .mx-pips { opacity: .4; }
+.mx-flag {
+  margin-left: auto;
+  font-size: 10px; font-weight: 560;
+  padding: 0 6px; border-radius: var(--radius-xs);
+}
+.mx-flag.drift { color: var(--warn); background: var(--warn-soft); }
+.mx-flag.secrec { color: var(--danger); background: var(--danger-soft); }
