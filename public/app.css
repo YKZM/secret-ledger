@@ -2198,3 +2198,103 @@ pre.preview {
 }
 .mx-flag.drift { color: var(--warn); background: var(--warn-soft); }
 .mx-flag.secrec { color: var(--danger); background: var(--danger-soft); }
+.mx-flag.outdated { color: var(--accent); background: var(--accent-soft); }
+
+/* 缺口清单 */
+.mx-gaps { display: flex; flex-direction: column; gap: 1px; }
+.mx-gap {
+  display: grid;
+  grid-template-columns: 140px 90px minmax(0, 1fr) auto;
+  align-items: center; gap: var(--sp-3);
+  padding: 8px 11px;
+  border-radius: var(--radius-sm);
+  font-size: 12px;
+  transition: background .12s;
+}
+.mx-gap:hover { background: var(--surface-2); }
+.mx-gap .mx-gap-where { font-weight: 600; color: var(--text); }
+.mx-gap .mx-gap-env { font-family: var(--mono); font-size: 11px; color: var(--text-3); }
+.mx-gap .mx-gap-what { color: var(--danger); font-weight: 560; }
+.mx-gap .btn { opacity: 0; }
+.mx-gap:hover .btn { opacity: 1; }
+
+.mx-legend {
+  display: flex; gap: var(--sp-4); align-items: center;
+  font-size: 11.5px; color: var(--text-3);
+  padding: 2px 2px var(--sp-3);
+}
+.mx-legend i {
+  display: inline-block; width: 16px; height: 7px;
+  border-radius: 2px; margin-right: 5px; vertical-align: middle;
+}
+.mx-legend .l-full { background: var(--accent); }
+.mx-legend .l-part { background: var(--border); border-left: 4px solid var(--accent); }
+.mx-legend .l-sec { background: var(--warn); }
+
+/* 矩阵的高亮：焦点之外的格子淡下去 */
+.mx-cell.faded { opacity: .28; }
+.mx-grid tr.faded { opacity: .28; }
+.mx-colhead.on { color: var(--accent); background: var(--accent-soft); }
+.mx-name.on b { color: var(--accent); }
+.mx-grid tr:hover { opacity: 1; }
+.mx-grid tr.faded:hover { opacity: .55; }
+.mx-flag.gap { color: var(--danger); background: var(--danger-soft); font-weight: 600; }
+
+/* 钉住的那一刻 —— 时间对比的起点 */
+.tm-pin {
+  position: absolute; top: 4px;
+  width: 2px; height: 32px;
+  margin-left: -1px;
+  background: var(--warn);
+  pointer-events: none;
+}
+.tm-pin::before {
+  content: '📌';
+  position: absolute; top: -14px; left: -6px;
+  font-size: 11px;
+}
+.tm-hint .btn { margin-left: auto; }
+.tm-hint .btn.on { background: var(--warn-soft); color: var(--warn); border-color: var(--warn); }
+
+/* 时间对比的结果 */
+.tm-diff { display: flex; flex-direction: column; gap: 10px; }
+.tm-diff-lane {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  background: var(--surface);
+}
+.tm-diff-head {
+  display: flex; align-items: baseline; gap: 7px;
+  padding: 6px 9px;
+  background: var(--surface-2);
+  border-bottom: 1px solid var(--border);
+  font-size: 12px;
+}
+.tm-diff-head b { font-weight: 600; }
+.tm-diff-head .muted { font-size: 10.5px; }
+.tm-diff-rows { padding: 3px 0; }
+.tm-diff-row {
+  display: grid;
+  grid-template-columns: 14px minmax(0, 1fr) auto;
+  gap: 7px; align-items: baseline;
+  padding: 3px 9px;
+  font-size: 11.5px;
+}
+.tm-diff-row .k { font-family: var(--mono); font-weight: 600; }
+.tm-diff-row .v { font-family: var(--mono); font-size: 11px; }
+.tm-diff-row .old { color: var(--text-3); text-decoration: line-through; }
+.tm-diff-row .new { color: var(--accent); }
+.tm-diff-row.add .k { color: var(--ok); }
+.tm-diff-row.del .k { color: var(--danger); }
+.tm-diff-row .mark { font-size: 10px; }
+
+/* 密钥清单：名字 + 掩码 + 用在哪 */
+/*
+ * 密钥清单
+ * ------------------------------------------------------------
+ * 一行一个密钥。密钥名用等宽 —— 它是个**标识符**，
+ * 不是普通文字。值恒定是掩码（●●●●），所以视觉重量全在名字上。
+ */
+.sec-row {
+  display: flex; align-items: center; gap: var(--sp-3);
