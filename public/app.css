@@ -2398,3 +2398,103 @@ pre.preview {
 }
 .lf-ico { flex: none; color: var(--text-4); font-size: 14px; }
 .lf-input {
+  flex: 1; min-width: 0;
+  padding: 8px 12px;
+  font-family: var(--mono); font-size: 12.5px;
+  background: var(--surface); color: var(--text);
+  border: 1px solid var(--border); border-radius: var(--radius);
+  outline: none;
+  box-shadow: var(--shadow-xs);
+  transition: border-color .12s, box-shadow .12s;
+}
+.lf-input:hover { border-color: var(--border-strong); }
+.lf-input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.lf-input::placeholder { color: var(--text-4); }
+.lf-pick .icon-btn { flex: none; width: 26px; height: 26px; font-size: 13px; }
+
+/* 下拉：浮在输入框下面，能滚 */
+.lf-menu {
+  position: absolute; left: 26px; right: 34px; top: calc(100% + 6px);
+  z-index: 30;
+  max-height: 320px; overflow: auto;
+  padding: 5px;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-pop);
+}
+.lf-menu-item {
+  display: flex; align-items: baseline; gap: 10px;
+  width: 100%; padding: 7px 10px; text-align: left;
+  font-size: 12.5px; color: var(--text);
+  border-radius: var(--radius-sm);
+}
+.lf-menu-item:hover { background: var(--surface-2); }
+.lf-menu-item .mono { font-size: 12px; }
+.lf-menu-item .muted { margin-left: auto; font-size: 11.5px; }
+.lf-menu-item.cur { background: var(--accent-soft); color: var(--accent); }
+.lf-menu-item.cur .mono { font-weight: 650; }
+.lf-menu-empty { padding: 9px 9px 10px; font-size: 12px; }
+
+/* ── 空态 ───────────────────────────────────────────────────── */
+
+.lf-blank { padding: var(--sp-8) var(--sp-2) var(--sp-8); text-align: center; }
+.lf-blank b {
+  display: block; margin-bottom: 6px;
+  font-size: 15px; font-weight: 660; color: var(--text);
+  letter-spacing: -.01em;
+}
+.lf-blank .muted { font-size: 12.5px; }
+.lf-quick {
+  display: flex; flex-wrap: wrap; justify-content: center; gap: 6px;
+  margin-top: var(--sp-5);
+}
+.lf-quick .chip {
+  display: inline-flex; align-items: center; gap: 7px;
+  font-family: var(--mono); font-size: 11.5px;
+}
+.lf-quick .chip .muted { font-size: 11px; }
+
+/* ── 指标条 ─────────────────────────────────────────────────── */
+
+.lf-strip {
+  display: flex; flex-wrap: wrap; align-items: center;
+  margin-bottom: var(--sp-4); padding: 9px var(--sp-2);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-xs);
+}
+.lf-metric {
+  display: flex; align-items: baseline; gap: 6px;
+  padding: 2px 14px;
+  font-size: 11.5px; color: var(--text-3);
+}
+.lf-metric + .lf-metric { border-left: 1px solid var(--border); }
+.lf-metric:first-child { padding-left: var(--sp-3); }
+.lf-metric b {
+  font-size: 15px; font-weight: 650; line-height: 1.35;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+.lf-metric.warn b { color: var(--warn); }
+.lf-metric span { white-space: nowrap; }
+
+/* ── 提示条 ─────────────────────────────────────────────────── */
+
+.lf-alert {
+  display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap;
+  margin-bottom: var(--sp-4); padding: 10px var(--sp-4);
+  font-size: 12.5px;
+  background: var(--warn-soft);
+  border: 1px solid var(--warn-line);
+  border-radius: var(--radius);
+}
+.lf-alert b { font-weight: 650; color: var(--warn); }
+.lf-alert .muted { font-size: 11.5px; color: var(--text-2); }
+
+/* ── 区块标题 ───────────────────────────────────────────────── */
+
+.lf-sec-head {
+  display: flex; align-items: baseline; gap: 10px;
+  margin: 20px 0 9px; padding-bottom: 6px;
