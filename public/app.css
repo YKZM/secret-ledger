@@ -2698,3 +2698,30 @@ pre.preview {
 }
 .lf-ev-what {
   font-size: 12px; color: var(--text-2);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.lf-ev-what b { font-weight: 600; color: var(--text); }
+.lf-ev-note {
+  font-size: 12px; color: var(--text-2);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.lf-ev-sum { font-size: 11px; text-align: right; white-space: nowrap; }
+
+/* ── 窄屏 ───────────────────────────────────────────────────── */
+
+@media (max-width: 900px) {
+  .lf-now { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); }
+  .lf-pick { max-width: none; }
+  .lf-sec-head { flex-wrap: wrap; }
+  .lf-sec-head .chip { margin-left: auto; }
+  .lf-lane { grid-template-columns: minmax(0, 1fr); gap: 6px 12px; }
+  .lf-lane-id { flex-wrap: wrap; }
+  .lf-lane-meta { text-align: left; }
+  .lf-nd { margin-top: 4px; }
+  .lf-ev { grid-template-columns: 78px 18px minmax(0, 1fr); }
+  .lf-ev-time { grid-column: 1; grid-row: 1; }
+  .lf-ev-op { grid-column: 2; grid-row: 1; }
+  .lf-ev-what { grid-column: 3; grid-row: 1; }
+  .lf-ev-note { grid-column: 3; grid-row: 2; }
+  .lf-ev-sum { grid-column: 3; grid-row: 3; text-align: left; }
+}
