@@ -1,0 +1,100 @@
+/* mw —— 新增视图的样式：变量矩阵 与「自上次以来」横条
+ *
+ * 变量生命线那一块的样式在 app.css 里（跟主界面放一起）。
+ * 这里只放后来加的两块，各自有明确的边界。
+ *
+ * 全部用 CSS 变量，浅色 / 深色主题自动跟着变。
+ */
+
+/* ============================================================ 变量矩阵 */
+
+/*
+ * 变量矩阵
+ * ------------------------------------------------------------
+ * 这是一张**真矩阵**，格子是内容 —— 所以格子的边框该淡，
+ * 行首和表头该「浮」起来（sticky + 底色），
+ * 不然横向滚动时行首会跟内容糊在一起。
+ */
+.vm-grid {
+  border-collapse: separate;
+  border-spacing: 0;
+  min-width: max-content;
+  width: 100%;
+}
+.vm-grid th, .vm-grid td {
+  padding: 0;
+  border-bottom: 1px solid var(--border);
+}
+.vm-rowhead {
+  position: sticky; left: 0; z-index: 2;
+  background: var(--surface);
+  text-align: left;
+  padding: 0 var(--sp-4) 0 var(--sp-2) !important;
+  min-width: 200px;
+  max-width: 280px;
+  box-shadow: 1px 0 0 var(--border);
+}
+.vm-grid thead .vm-rowhead {
+  background: var(--surface-2); z-index: 3;
+  box-shadow: 1px 0 0 var(--border-strong);
+}
+.vm-key {
+  font-family: var(--mono); font-size: 12px; font-weight: 600;
+  padding: 8px 0;
+  color: var(--text);
+  text-align: left;
+  border-bottom: 1.5px solid transparent;
+  transition: color .12s, border-color .12s;
+}
+.vm-key:hover { color: var(--accent); border-bottom-color: var(--accent-line); }
+.vm-sec { font-size: 10.5px; margin-left: 4px; }
+
+.vm-colhead {
+  background: var(--surface-2);
+  padding: 8px var(--sp-4) !important;
+  text-align: left;
+  font-weight: 620; font-size: 11px;
+  color: var(--text-3);
+  text-transform: uppercase; letter-spacing: .04em;
+  white-space: nowrap;
+  min-width: 132px;
+}
+.vm-colcount {
+  display: block; font-weight: 400; font-size: 10.5px; color: var(--text-4);
+  text-transform: none; letter-spacing: 0; margin-top: 1px;
+}
+
+.vm-cell { padding: 5px var(--sp-3) !important; }
+
+/* 配了的：绿色小片 */
+.vm-item {
+  display: inline-block;
+  padding: 1px 7px; margin: 1px 3px 1px 0;
+  border-radius: var(--radius-xs);
+  font-size: 11px;
+  background: var(--ok-soft); color: var(--ok);
+  border: 1px solid transparent;
+  cursor: pointer;
+  transition: border-color .12s;
+}
+.vm-item:hover { border-color: var(--ok); }
+
+/* 真缺口：归属组件里有这个环境，却没这个变量 —— 虚线 = 「本来该有」 */
+.vm-gap {
+  display: inline-block;
+  padding: 1px 7px; margin: 1px 3px 1px 0;
+  border-radius: var(--radius-xs);
+  font-size: 11px;
+  background: var(--danger-soft); color: var(--danger);
+  border: 1px dashed var(--danger-line);
+  cursor: pointer;
+  transition: border-style .12s, border-color .12s;
+}
+.vm-gap:hover { border-style: solid; border-color: var(--danger); }
+.vm-cell.gap .vm-item { background: var(--surface-2); color: var(--text-3); }
+.vm-cell.gap .vm-item:hover { border-color: var(--text-4); }
+.vm-cell.empty .vm-item, .vm-cell.none .vm-item { display: none; }
+.vm-none { color: var(--text-4); font-size: 11px; padding: 2px 4px; }
+
+/* 行首的「缺 N」标记 */
+.vm-gapflag {
