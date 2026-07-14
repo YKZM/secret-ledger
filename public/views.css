@@ -98,3 +98,103 @@
 
 /* 行首的「缺 N」标记 */
 .vm-gapflag {
+  margin-left: 6px;
+  font-size: 10px; font-weight: 600; color: var(--danger);
+  background: var(--danger-soft);
+  border-radius: var(--radius-xs);
+  padding: 0 5px;
+}
+.vm-grid tbody tr.has-gap .vm-rowhead { background: var(--surface-2); }
+
+.vm-covhead {
+  background: var(--surface-2);
+  padding: 8px var(--sp-4) !important;
+  font-weight: 620; font-size: 11px; color: var(--text-3);
+  text-transform: uppercase; letter-spacing: .04em;
+  min-width: 120px;
+}
+.vm-cov { padding: 7px var(--sp-4) !important; white-space: nowrap; }
+.vm-bar {
+  display: inline-block; vertical-align: middle;
+  width: 52px; height: 5px; margin-right: 8px;
+  background: var(--surface-3); border-radius: 2px; overflow: hidden;
+}
+.vm-bar i { display: block; height: 100%; background: var(--ok); border-radius: 2px; }
+.vm-bar.warn i { background: var(--danger); }
+.vm-cov .muted { font-size: 11px; font-variant-numeric: tabular-nums; color: var(--text-3); }
+
+/* 图例里的色块 */
+.vm-full, .vm-gapc, .vm-empty {
+  display: inline-block; width: 9px; height: 9px;
+  border-radius: 2px; margin-right: 5px; vertical-align: middle;
+}
+.vm-full { background: var(--ok); }
+.vm-gapc { background: var(--danger); }
+.vm-empty { background: var(--border-strong); }
+
+/* ============================================================ 自上次以来 */
+
+/*
+ * 「自上次以来」横条
+ * ------------------------------------------------------------
+ * 它回答的是「有没有我错过的东西」—— 答案是「有 / 没有」，
+ * 所以它应该是**一条安静的横条**，不是一个抢戏的卡片。
+ * 颜色只在真的有改动时才升起来。
+ */
+.sn-bar {
+  display: flex; align-items: center; gap: var(--sp-3);
+  padding: 9px var(--sp-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  margin-bottom: var(--sp-4);
+  font-size: 12.5px;
+  transition: border-color .14s, background .14s;
+}
+/* 状态靠**底色**说，不靠左边一道色条 */
+.sn-bar.hot { background: var(--warn-soft); border-color: var(--warn-line); }
+.sn-bar.calm { border-color: var(--ok-line); }
+.sn-bar.fresh { border-color: var(--accent-line); }
+.sn-ico { font-size: 13px; color: var(--text-3); }
+.sn-bar.hot .sn-ico { color: var(--warn); }
+.sn-bar.calm .sn-ico { color: var(--ok); }
+.sn-bar.fresh .sn-ico { color: var(--accent); }
+.sn-txt { flex: 1; min-width: 0; color: var(--text-2); }
+.sn-bar .btn { white-space: nowrap; }
+
+.sn-detail {
+  border: 1px solid var(--border);
+  border-top: none;
+  border-radius: 0 0 var(--radius) var(--radius);
+  background: var(--surface);
+  margin: calc(var(--sp-4) * -1) 0 var(--sp-4);
+  overflow: hidden;
+}
+.sn-lane {
+  padding: 10px var(--sp-4);
+  border-bottom: 1px solid var(--border);
+  cursor: pointer;
+  transition: background .12s;
+}
+.sn-lane:last-child { border-bottom: none; }
+.sn-lane:hover { background: var(--surface-2); }
+.sn-lane-head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 5px; }
+.sn-lane-where { font-size: 12.5px; font-weight: 580; }
+.sn-lane-head .muted { font-size: 11px; }
+.sn-lane-n {
+  margin-left: auto; font-size: 11px; color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+.sn-rows { display: flex; flex-direction: column; gap: 3px; }
+.sn-row { display: flex; align-items: baseline; gap: 8px; font-size: 12px; }
+.sn-op { font-weight: 700; width: 11px; }
+.sn-op.add { color: var(--ok); }
+.sn-op.del { color: var(--danger); }
+.sn-op.change { color: var(--warn); }
+.sn-k { font-weight: 600; min-width: 150px; font-family: var(--mono); font-size: 11.5px; }
+.sn-from { color: var(--text-4); text-decoration: line-through; font-family: var(--mono); font-size: 11.5px; }
+.sn-arrow { color: var(--text-4); }
+.sn-secret { color: var(--warn); font-size: 11.5px; }
+
+/* ============================================================ 拓扑 */
+
