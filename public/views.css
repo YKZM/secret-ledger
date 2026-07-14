@@ -198,3 +198,103 @@
 
 /* ============================================================ 拓扑 */
 
+
+.tp-wrap {
+  display: flex; gap: 16px; align-items: flex-start;
+}
+.tp-canvas { flex: 1; min-width: 0; }
+.tp-canvas-in {
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  padding: var(--sp-3);
+  box-shadow: var(--shadow-xs);
+}
+.tg { display: block; }
+
+/* 节点 */
+.tg-node { cursor: pointer; }
+.tg-box {
+  fill: var(--surface-2);
+  stroke: var(--border);
+  stroke-width: 1;
+  transition: fill .12s, stroke .12s;
+}
+.tg-node:hover .tg-box { fill: var(--accent-soft); stroke: var(--accent); }
+.tg-node.on .tg-box { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 2; }
+.tg-node.dim { opacity: .34; }
+.tg-name { font: 640 13.5px var(--sans); fill: var(--text); }
+.tg-meta { font: 11px var(--sans); fill: var(--text-3); }
+.tg-io { font: 10px var(--mono); fill: var(--text-3); }
+.tg-dot { opacity: .85; }
+
+/* 边 */
+.tg-edge { cursor: pointer; }
+.tg-path {
+  fill: none; stroke: var(--accent); stroke-width: 2; opacity: .5;
+  transition: opacity .12s, stroke-width .12s;
+}
+.tg-edge.cred .tg-path { stroke: var(--warn); stroke-dasharray: 6 4; }
+.tg-arrowhead { fill: var(--accent); }
+.tg-arrowhead.cred { fill: var(--warn); }
+.tg-edge.cred .tg-arrowhead { fill: var(--warn); }
+.tg-edge.on .tg-path { opacity: 1; stroke-width: 2.8; }
+.tg-edge.dim { opacity: .14; }
+.tg-edge.dim .tg-arrowhead { opacity: .14; }
+.tg-badge-bg { fill: var(--surface); stroke: var(--border); stroke-width: 1; }
+.tg-hit { fill: transparent; pointer-events: all; }
+.tg-badge { font: 10px var(--mono); fill: var(--text-3); pointer-events: none; }
+.tg-edge.on .tg-badge { fill: var(--text); font-weight: 700; }
+.tg-edge.on .tg-badge-bg { stroke: var(--accent); }
+
+.tp-legend {
+  display: flex; flex-wrap: wrap; gap: 16px; align-items: center;
+  padding: 9px 4px 2px; font-size: 11.5px; color: var(--text-2);
+}
+.tp-legend .muted { margin-left: auto; }
+.tg-sw {
+  display: inline-block; width: 18px; height: 0; vertical-align: middle;
+  margin-right: 6px; border-top: 2px solid var(--accent);
+}
+.tg-sw.cred { border-top-style: dashed; border-top-color: var(--warn); }
+
+/* 右侧详情 */
+.tp-side {
+  width: 340px; flex: 0 0 340px;
+  position: sticky; top: 8px;
+  max-height: calc(100vh - 130px); overflow: auto;
+  border: 1px solid var(--border); border-radius: var(--radius-lg);
+  background: var(--surface); padding: var(--sp-4);
+  box-shadow: var(--shadow-xs);
+}
+.tp-side-h { font-size: 15px; font-weight: 660; margin-bottom: 6px; letter-spacing: -.01em; }
+.tp-side-h2 {
+  font-size: 11px; font-weight: 620; color: var(--text-3);
+  text-transform: uppercase; letter-spacing: .05em;
+  margin: var(--sp-4) 0 7px; padding-top: 10px; border-top: 1px solid var(--border);
+}
+.tp-side-p { font-size: 12.5px; color: var(--text-2); margin: 4px 0 8px; }
+.tp-type {
+  display: inline-block; font-size: 10.5px; font-weight: 500;
+  color: var(--text-3); border: 1px solid var(--border);
+  background: var(--surface-2);
+  border-radius: var(--radius-xs); padding: 0 6px; vertical-align: 2px;
+}
+.tp-envs { display: flex; flex-wrap: wrap; gap: 5px; }
+.tp-link {
+  padding: 8px 10px; margin-bottom: 3px;
+  border: 1px solid var(--border); border-radius: var(--radius-sm);
+  background: var(--surface-2); font-size: 12px; cursor: pointer;
+  transition: border-color .12s, background .12s;
+}
+.tp-link:hover { border-color: var(--accent); }
+.tp-link.cred { border-color: var(--warn); background: var(--warn-soft); }
+.tp-link.cred:hover { border-color: var(--warn); }
+.tp-link code { font-size: 11.5px; }
+.tp-inst {
+  display: inline-block; font-size: 11px; color: var(--text-2);
+  background: var(--surface-2); border: 1px solid var(--border);
+  border-radius: var(--radius-xs);
+  padding: 0 7px; margin: 0 4px 4px 0;
+}
