@@ -298,3 +298,103 @@
   border-radius: var(--radius-xs);
   padding: 0 7px; margin: 0 4px 4px 0;
 }
+.tp-var {
+  display: flex; align-items: baseline; gap: 7px;
+  padding: 6px 8px; margin-bottom: 1px;
+  border-radius: var(--radius-sm);
+  font-size: 12px; cursor: pointer;
+  transition: background .12s;
+}
+.tp-var:hover { background: var(--surface-2); }
+.tp-var code { font-size: 11.5px; }
+.tp-var .muted { font-size: 11px; }
+.tp-vw { margin-left: auto; font-size: 11px; color: var(--accent); opacity: 0; }
+.tp-var:hover .tp-vw { opacity: 1; }
+.tp-key { font-size: 10.5px; }
+.tp-edge-row {
+  padding: 6px 0; border-bottom: 1px solid var(--border); font-size: 11.5px;
+}
+.tp-edge-row:last-child { border-bottom: none; }
+.tp-edge-a { display: flex; gap: 6px; align-items: baseline; }
+.tp-edge-b { display: flex; gap: 6px; align-items: baseline; color: var(--text-2); }
+.tp-edge-k { color: var(--text-3); font-size: 11px; padding: 1px 0; }
+
+/* 警告 / 说不准 */
+.tp-warn {
+  border: 1px solid var(--danger-line);
+  background: var(--danger-soft); color: var(--text);
+  border-radius: var(--radius); padding: var(--sp-3) var(--sp-4); margin-bottom: var(--sp-4);
+}
+.tp-warn-h { font-weight: 650; font-size: 13px; margin-bottom: 5px; color: var(--danger); }
+.tp-warn-r { font-size: 12.5px; padding: 2px 0; }
+.tp-warn-r code { font-size: 11.5px; }
+.tp-amb {
+  margin-top: var(--sp-4); padding: var(--sp-3) var(--sp-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius); background: var(--surface);
+  font-size: 12.5px;
+}
+.tp-amb-r { color: var(--text-2); font-size: 11.5px; padding: 2px 0; }
+.tp-amb-r code { font-size: 11px; }
+
+/* ============================================================ 落差矩阵 */
+
+/*
+ * 落差矩阵
+ * ------------------------------------------------------------
+ * 这一页是**一串横条**，不是表格 —— 每条一行，一行一个环境对。
+ * 条的长度 = 落差大小，所以它比数字更直观。
+ */
+.df-list { display: flex; flex-direction: column; gap: 1px; }
+
+.df-row, .df-base-row {
+  display: grid;
+  grid-template-columns: 190px minmax(120px, 1fr) 120px 180px;
+  gap: var(--sp-4); align-items: center;
+  padding: 10px var(--sp-3);
+  border-radius: var(--radius-sm);
+  font-size: 12.5px;
+  transition: background .12s;
+}
+.df-row { cursor: pointer; }
+.df-row:hover { background: var(--surface-2); }
+.df-row.on { background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent-line); }
+.df-base-row { cursor: default; }
+
+.df-pair { display: flex; align-items: baseline; gap: 7px; }
+.df-pair b { font-weight: 600; color: var(--text); }
+.df-vs { color: var(--text-4); font-size: 12px; }
+.df-base {
+  font-size: 10px; color: var(--text-3);
+  background: var(--surface-3); border-radius: var(--radius-xs); padding: 1px 6px;
+}
+
+/* 条：轨道很淡，填充用状态色渐变 */
+.df-bar {
+  display: block; height: 7px; border-radius: 3px;
+  background: var(--surface-3); overflow: hidden;
+}
+.df-bar i {
+  display: block; height: 100%;
+  background: linear-gradient(90deg, var(--warn), var(--danger));
+  border-radius: 3px;
+  transition: width .2s ease;
+}
+.df-row.on .df-bar i { background: var(--accent); }
+
+.df-n { font-size: 12px; color: var(--text-2); }
+.df-n b { color: var(--text); font-size: 14px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.df-ch { font-size: 11.5px; color: var(--text-3); text-align: right; font-variant-numeric: tabular-nums; }
+
+/* 明细 */
+.df-detail {
+  margin-top: var(--sp-4);
+  border: 1px solid var(--border); border-radius: var(--radius-lg);
+  background: var(--surface); overflow: hidden;
+  box-shadow: var(--shadow-xs);
+}
+.df-detail-h {
+  display: flex; align-items: baseline; gap: 10px;
+  padding: 11px var(--sp-4); border-bottom: 1px solid var(--border);
+  background: var(--surface-2); font-size: 13px;
+}
