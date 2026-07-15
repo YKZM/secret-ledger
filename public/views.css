@@ -398,3 +398,103 @@
   padding: 11px var(--sp-4); border-bottom: 1px solid var(--border);
   background: var(--surface-2); font-size: 13px;
 }
+.df-comp {
+  padding: 11px var(--sp-4);
+  border-bottom: 1px solid var(--border);
+}
+.df-comp:last-child { border-bottom: none; }
+.df-comp-h {
+  display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap;
+  font-size: 12.5px; margin-bottom: 6px;
+}
+.df-tag {
+  font-size: 10.5px; color: var(--text-3);
+  background: var(--surface-3); border-radius: var(--radius-xs); padding: 1px 6px;
+}
+.df-tag.val { color: var(--warn); background: var(--warn-soft); }
+.df-tag.sec { color: var(--accent); background: var(--accent-soft); }
+.df-shared {
+  padding: 10px var(--sp-4); font-size: 12px;
+  background: var(--accent-soft); color: var(--text);
+  border-bottom: 1px solid var(--border);
+}
+.df-keys {
+  display: flex; align-items: baseline; gap: 5px; flex-wrap: wrap;
+  padding: 3px 0; font-size: 11.5px;
+}
+.df-dir { color: var(--text-3); min-width: 64px; }
+.df-keys code {
+  font-family: var(--mono); font-size: 11px;
+  background: var(--surface-2); border: 1px solid var(--border);
+  border-radius: var(--radius-xs); padding: 1px 6px;
+}
+
+/* ============================================================ 总览：组件卡 */
+
+/*
+ * 组件卡
+ * ------------------------------------------------------------
+ * 一张卡 = 一个组件，卡里横着排它的各个环境。
+ *
+ * 卡片靠**左边一道色条**表达整体状态 ——
+ * 红 = 有环境缺变量，橙 = 有环境跟基线不一样，绿 = 都齐了。
+ * 色条比徽章更「安静」，不会在满屏卡片里变成斑马。
+ */
+.cc-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(420px, 1fr));
+  gap: var(--sp-3);
+}
+.cc-grid > .card { grid-column: 1 / -1; }
+
+.cc {
+  position: relative;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  transition: border-color .14s, box-shadow .14s;
+}
+.cc:hover { border-color: var(--border-strong); box-shadow: var(--shadow-xs); }
+
+/*
+ * 状态
+ * ------------------------------------------------------------
+ * **不画左边色条。**
+ *
+ * 卡头的徽章（缺 1 / ◆ 2）已经说了状态，再画一道色条是**重复表达** ——
+ * 而且满屏卡片左边一排彩条会变成斑马。
+ *
+ * 状态靠**卡片边框**的深浅来暗示：全齐的卡片边框淡一点，
+ * 有缺口的深一点。不画东西，但能感觉到。
+ */
+.cc.gap { border-color: var(--danger-line); }
+.cc.diff { border-color: var(--border-strong); }
+
+.cc-head {
+  display: flex; align-items: center; gap: 6px;
+  padding: 8px var(--sp-3) 8px var(--sp-4);
+}
+.cc-name {
+  font-size: 13.5px; font-weight: 600; color: var(--text);
+  letter-spacing: -.01em; padding: 1px 0;
+  transition: color .12s;
+}
+.cc-name:hover { color: var(--accent); }
+.cc-type {
+  font-size: 10.5px; color: var(--text-3);
+  background: var(--surface-2); border: 1px solid var(--border);
+  border-radius: var(--radius-xs);
+  padding: 0 6px; letter-spacing: .02em;
+}
+.cc-flags { margin-left: 2px; display: flex; gap: 5px; }
+.cc-flag {
+  font-size: 10.5px; font-weight: 550;
+  padding: 1px 7px; border-radius: var(--radius-xs);
+}
+.cc-flag.gap { background: var(--danger-soft); color: var(--danger); }
+.cc-flag.diff { background: var(--warn-soft); color: var(--warn); }
+.cc-flag.outdated { background: var(--warn-soft); color: var(--warn); }
+.cc-count {
+  margin-left: auto; font-size: 11px; color: var(--text-3);
+  font-variant-numeric: tabular-nums;
