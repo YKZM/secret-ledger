@@ -598,3 +598,75 @@
 
 @media (max-width: 720px) {
   .cc-grid { grid-template-columns: 1fr; }
+}
+
+/* ============================================================ 密钥影响面 */
+
+/*
+ * 密钥影响面
+ * ------------------------------------------------------------
+ * 两种语气：内嵌当前密码 = 提醒（橙），内嵌旧密码 = 警报（红）。
+ * 全用红字等于全都不红 —— 严重程度不同，语气就得不同。
+ */
+.si-block {
+  padding: var(--sp-3) var(--sp-4);
+  border-radius: var(--radius);
+  margin-bottom: var(--sp-2); font-size: 12.5px;
+  border: 1px solid var(--border);
+}
+.si-block.old { background: var(--danger-soft); border-color: var(--danger-line); }
+.si-block.now { background: var(--warn-soft); border-color: var(--warn-line); }
+.si-h { font-weight: 650; margin-bottom: 4px; }
+.si-block.old .si-h { color: var(--danger); }
+.si-block.now .si-h { color: var(--warn); }
+.si-note { color: var(--text-2); font-size: 11.5px; margin-bottom: 7px; }
+.si-place { padding: 3px 0; font-size: 12px; }
+.si-place code { font-family: var(--mono); font-size: 11.5px; }
+
+/* ============================================================ 密钥世系 */
+
+/*
+ * 密钥世系
+ * ------------------------------------------------------------
+ * 一条改名链。链上的每个名字是一个小片，
+ * 当前聚焦的那个用主色 —— 一眼知道「我正在看哪个」。
+ */
+.lg-row {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+}
+.lg-row:last-child { border-bottom: none; }
+.lg-row.warn {
+  background: var(--danger-soft); border-radius: var(--radius);
+  padding: 10px var(--sp-3); border-bottom: none;
+}
+.lg-chain {
+  display: flex; align-items: center; gap: 7px; flex-wrap: wrap;
+  font-family: var(--mono); font-size: 12.5px;
+}
+.lg-name {
+  padding: 1px 8px; border-radius: var(--radius-xs);
+  background: var(--surface-2); border: 1px solid var(--border);
+  color: var(--text-2);
+}
+.lg-name.self {
+  background: var(--accent-soft); border-color: var(--accent-line);
+  color: var(--accent); font-weight: 650;
+}
+.lg-arrow { color: var(--text-4); }
+.lg-meta {
+  display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap;
+  margin-top: 6px; font-size: 11.5px;
+}
+
+/* ============================================================ 窄屏 */
+
+@media (max-width: 1000px) {
+  .lf-lane { grid-template-columns: 1fr; gap: 4px; }
+  .lf-lane-meta { text-align: left; }
+  .lf-track { height: 20px; }
+  .sn-bar { flex-wrap: wrap; }
+  .sn-k { min-width: 0; }
+  .tp-wrap { flex-direction: column; }
+  .tp-side { width: 100%; flex: none; position: static; max-height: none; }
+}
