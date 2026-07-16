@@ -498,3 +498,103 @@
 .cc-count {
   margin-left: auto; font-size: 11px; color: var(--text-3);
   font-variant-numeric: tabular-nums;
+}
+
+/*
+ * 环境格子
+ * ------------------------------------------------------------
+ * 每个格子三行：环境名 / 状态 / 详情。
+ * 环境名那行带一个**颜色点** —— 颜色对应环境在配置里的颜色，
+ * 所以 prod 是红的、dev 是绿的，一眼能分开。
+ */
+/*
+ * 环境格子
+ * ------------------------------------------------------------
+ * 列数**由组件有几个环境决定**，不交给 CSS 猜 ——
+ * auto-fit 会造出一列 0px 的幽灵列（两个环境的卡片右边空一大块），
+ * 而且会把格子拉得很宽。
+ *
+ * 所以列数写成内联的 `--cols`，由 JS 按实际环境数给。
+ */
+.cc-cells {
+  display: grid;
+  grid-template-columns: repeat(var(--cols, 2), minmax(0, 1fr));
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+}
+/*
+ * 格子之间的分隔线用**左边框**，不用 gap+背景色 ——
+ * 后者会在卡片右边缘留下一道多余的竖线。
+ */
+.cc-cell {
+  display: flex; flex-direction: column; gap: 0;
+  padding: 7px 12px 8px var(--sp-4);
+  background: var(--surface);
+  text-align: left;
+  border-left: 1px solid var(--border);
+  transition: background .12s;
+  cursor: pointer;
+}
+.cc-cell:first-child { border-left: none; }
+.cc-cell:hover { background: var(--surface-2); }
+.cc-cell.sel { background: var(--accent-soft); }
+
+.cc-top {
+  display: flex; align-items: baseline; gap: 8px;
+  min-width: 0;
+}
+.cc-env {
+  display: flex; align-items: center; gap: 6px;
+  font-size: 11.5px; font-weight: 550; color: var(--text);
+  flex: none;
+}
+.cc-dot {
+  width: 7px; height: 7px; border-radius: 50%;
+  background: var(--text-4); flex: 0 0 7px;
+}
+/*
+ * 环境的颜色点
+ * ------------------------------------------------------------
+ * prod 红 / dev 绿 / test 黄 —— 这套约定是通用的，
+ * 深浅两套主题下用同一组（略微调亮一点适配深底）。
+ */
+.cc-dot.tone-red { background: var(--env-red); }
+.cc-dot.tone-green { background: var(--env-green); }
+.cc-dot.tone-yellow { background: var(--env-yellow); }
+.cc-dot.tone-blue { background: var(--env-blue); }
+.cc-dot.tone-purple { background: var(--env-purple); }
+.cc-dot.tone-plain { background: var(--text-4); }
+
+/*
+ * 状态那一行
+ * ------------------------------------------------------------
+ * **环境名和状态并排** —— 它们是同一个问题的两面
+ * （哪个环境、它什么状态），分成两行就浪费了一倍高度。
+ * 元信息（几个变量、哪个版本）另起一行，很小。
+ */
+.cc-state {
+  display: flex; align-items: baseline; gap: 5px;
+  font-size: 11px; color: var(--text-2);
+  text-align: left; padding: 0;
+  border-radius: var(--radius-xs);
+  transition: color .12s, text-decoration-color .12s;
+}
+.cc-state:hover { text-decoration: underline; text-underline-offset: 2px; }
+.cc-state b { font-size: 9.5px; }
+.cc-cell.gap .cc-state { color: var(--danger); }
+.cc-cell.gap .cc-state b { color: var(--danger); }
+.cc-cell.diff .cc-state { color: var(--warn); }
+.cc-cell.diff .cc-state b { color: var(--warn); }
+.cc-cell.ok .cc-state { color: var(--ok); }
+.cc-cell.ok .cc-state b { color: var(--ok); }
+.cc-cell.empty .cc-state, .cc-cell.none .cc-state { color: var(--text-4); }
+
+.cc-meta {
+  font-size: 10px; color: var(--text-4);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  margin-top: 1px;
+}
+
+@media (max-width: 720px) {
+  .cc-grid { grid-template-columns: 1fr; }
