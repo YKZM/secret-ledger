@@ -1,0 +1,100 @@
+/* ============================================================================
+   mw · R1 / Linear 皮肤
+   ----------------------------------------------------------------------------
+   只做两件事：
+     1. 把设计 token 换成 Linear 那一套（13px、5–7px 圆角、1px 浅边、无阴影）
+     2. 把旧的侧栏外壳换成顶部导航 + 矩阵语言
+
+   所有具体组件仍然用 app.css / views.css 里的结构，这里只覆盖外观。
+   ========================================================================== */
+
+:root {
+  --bg: #ffffff;
+  --surface: #ffffff;
+  --surface-2: #fafafa;
+  --surface-3: #f2f2f3;
+
+  --border: #e8e8e8;
+  --border-strong: #dcdcde;
+  --hair: #f4f4f5;
+
+  --text: #282a30;
+  --text-2: #6b6f76;
+  --text-3: #8f939b;
+  --text-4: #b7b9be;
+
+  /* 主色是中性墨色，不是蓝。蓝只留给真正的链接/焦点。 */
+  --accent: #282a30;
+  --accent-hover: #141518;
+  --accent-soft: #f1f1f2;
+  --accent-line: #d9dadd;
+  --primary: #282a30;
+  --primary-fg: #ffffff;
+  --link: #3c6c9e;
+
+  --ok: #3f9e5a;
+  --ok-soft: #eef6f0;
+  --ok-line: #d8eadd;
+  --warn: #b7791f;
+  --warn-soft: #fdf6e8;
+  --warn-line: #f0e0bd;
+  --danger: #d13438;
+  --danger-soft: #fdeeee;
+  --danger-line: #f3d2d3;
+
+  --shadow-xs: none;
+  --shadow-sm: none;
+  --shadow: none;
+  --shadow-lg: 0 12px 40px rgba(20, 21, 24, .14);
+  --shadow-pop: 0 8px 24px rgba(20, 21, 24, .10);
+  --scrim: rgba(20, 21, 24, .28);
+
+  --radius-lg: 8px;
+  --radius: 6px;
+  --radius-sm: 5px;
+  --radius-xs: 4px;
+
+  --topbar-h: 48px;
+
+  --env-red: #d13438;
+  --env-green: #3f9e5a;
+  --env-yellow: #b7791f;
+  --env-blue: #3c6c9e;
+  --env-purple: #6a52a3;
+
+  --sidebar-bg: #ffffff;
+  --sidebar-border: #e8e8e8;
+  --sidebar-text: #282a30;
+  --sidebar-text-2: #6b6f76;
+  --sidebar-text-3: #8f939b;
+}
+
+[data-theme="dark"] {
+  --bg: #0f1012;
+  --surface: #17181b;
+  --surface-2: #1c1d21;
+  --surface-3: #24262a;
+
+  --border: #2c2e33;
+  --border-strong: #383a40;
+  --hair: #202226;
+
+  --text: #e8e8ea;
+  --text-2: #a0a3a8;
+  --text-3: #75787d;
+  --text-4: #5d6065;
+
+  --accent: #e8e8ea;
+  --accent-hover: #ffffff;
+  --accent-soft: #24262a;
+  --accent-line: #3a3d42;
+  --primary: #e8e8ea;
+  --primary-fg: #141518;
+  --link: #8fc0f8;
+
+  --ok: #4cb782;
+  --ok-soft: rgba(76, 183, 130, .12);
+  --ok-line: rgba(76, 183, 130, .26);
+  --warn: #e0a43a;
+  --warn-soft: rgba(224, 164, 58, .12);
+  --warn-line: rgba(224, 164, 58, .26);
