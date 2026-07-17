@@ -98,3 +98,103 @@
   --warn: #e0a43a;
   --warn-soft: rgba(224, 164, 58, .12);
   --warn-line: rgba(224, 164, 58, .26);
+  --danger: #eb5f5f;
+  --danger-soft: rgba(235, 95, 95, .12);
+  --danger-line: rgba(235, 95, 95, .26);
+
+  --shadow-lg: 0 16px 48px rgba(0, 0, 0, .55);
+  --shadow-pop: 0 10px 30px rgba(0, 0, 0, .45);
+  --scrim: rgba(0, 0, 0, .55);
+
+  --env-red: #eb5f5f;
+  --env-green: #4cb782;
+  --env-yellow: #e0a43a;
+  --env-blue: #6ea3d8;
+  --env-purple: #a78bfa;
+
+  --sidebar-bg: #0f1012;
+  --sidebar-border: #2c2e33;
+  --sidebar-text: #e8e8ea;
+  --sidebar-text-2: #a0a3a8;
+  --sidebar-text-3: #75787d;
+}
+
+/* ------------------------------------------------------------------ 基础 */
+
+html, body {
+  font-size: 13px;
+  line-height: 1.45;
+  background: var(--bg);
+  color: var(--text);
+  -webkit-font-smoothing: antialiased;
+}
+
+svg { display: block; flex: none; }
+button svg, .btn svg { width: 14px; height: 14px; }
+
+kbd {
+  font-family: var(--mono);
+  font-size: 10px;
+  padding: 1px 4px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--text-4);
+  box-shadow: none;
+}
+
+::selection { background: #e9e9eb; color: var(--text); }
+[data-theme="dark"] ::selection { background: #33363c; color: #fff; }
+
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border: 3px solid transparent;
+  background-clip: content-box;
+  border-radius: 8px;
+}
+
+/* ------------------------------------------------------------------ 外壳 */
+
+#app {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.topbar {
+  height: var(--topbar-h);
+  flex: 0 0 var(--topbar-h);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 14px;
+  background: var(--bg);
+  border-bottom: 1px solid var(--border);
+  position: relative;
+  z-index: 40;
+  overflow: hidden;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 0;
+  flex: 0 0 auto;
+}
+
+.logo {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  background: #16171a;
+  color: #fff;
+  display: grid;
+  place-items: center;
+}
+.logo svg { width: 13px; height: 13px; stroke-width: 1.8; }
+[data-theme="dark"] .logo { background: #e8e8ea; color: #101113; }
+
+.brand-text {
