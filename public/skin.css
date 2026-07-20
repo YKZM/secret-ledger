@@ -198,3 +198,103 @@ kbd {
 [data-theme="dark"] .logo { background: #e8e8ea; color: #101113; }
 
 .brand-text {
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: -.01em;
+  white-space: nowrap;
+}
+
+.store-path {
+  font-size: 11px;
+  color: var(--text-4);
+  max-width: 190px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 导航就是一组很轻的 tab，不是侧栏 */
+.nav {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 1px;
+  margin-left: 8px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.nav-item {
+  height: 28px;
+  width: auto;
+  padding: 0 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: 5px;
+  color: var(--text-2);
+  font-size: 12.5px;
+  white-space: nowrap;
+  text-align: left;
+  flex: 0 0 auto;
+}
+.nav-item svg { width: 14px; height: 14px; opacity: .72; stroke-width: 1.8; }
+.nav-item:hover { background: var(--surface-2); color: var(--text); }
+.nav-item.active {
+  background: var(--surface-3);
+  color: var(--text);
+  font-weight: 500;
+}
+.nav-item.active svg { opacity: 1; }
+
+.topbar .actions,
+.actions {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+}
+
+.search-trigger {
+  height: 28px;
+  min-width: 158px;
+  padding: 0 7px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--bg);
+  color: var(--text-3);
+  font-size: 12px;
+}
+.search-trigger:hover { background: var(--surface-2); border-color: var(--border-strong); }
+.search-trigger .search-ico { display: grid; place-items: center; }
+.search-trigger svg { width: 13px; height: 13px; }
+.search-trigger .search-placeholder { flex: 1; text-align: left; }
+.search-trigger kbd { margin-left: auto; background: var(--bg); }
+
+.icon-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 5px;
+  display: grid;
+  place-items: center;
+  color: var(--text-3);
+  border: 1px solid transparent;
+}
+.icon-btn svg { width: 15px; height: 15px; }
+.icon-btn:hover { background: var(--surface-2); color: var(--text); }
+
+.main {
+  flex: 1;
+  overflow: auto;
+  padding: 16px 20px 60px;
+  background: var(--bg);
+}
+
+
+/* ------------------------------------------------------------------ 页头 */
+
