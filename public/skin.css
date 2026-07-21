@@ -498,3 +498,103 @@ table.grid th, table.diff th, table.fan thead th {
   padding: 0 10px;
   background: var(--surface-2);
   border-bottom: 1px solid var(--border);
+  color: var(--text-2);
+  font-size: 11.5px;
+  font-weight: 500;
+  text-align: left;
+}
+table.grid td, table.diff td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--hair);
+  vertical-align: middle;
+}
+table.grid tbody tr:hover, table.diff tbody tr:hover { background: var(--surface-2); }
+table.grid tbody tr.sel { background: var(--accent-soft); }
+.c-name { font-weight: 500; color: var(--text); }
+.c-sub { color: var(--text-3); font-size: 11.5px; }
+
+.badge {
+  height: auto;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--text-3);
+  font-size: 12px;
+  font-weight: 400;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  box-shadow: none;
+}
+.badge.ok { color: var(--ok); }
+.badge.warn { color: var(--warn); }
+.badge.danger { color: var(--danger); }
+.badge.muted { color: var(--text-3); }
+.badge.pill { cursor: pointer; }
+.badge.pill::before {
+  content: "";
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+  flex: 0 0 5px;
+}
+.badge.pill:hover { text-decoration: underline; text-underline-offset: 2px; box-shadow: none; filter: none; }
+.badge.quiet { color: var(--warn); }
+
+.tag {
+  display: inline-flex;
+  align-items: center;
+  height: 17px;
+  padding: 0 5px;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  background: transparent;
+  color: var(--text-3);
+  font-size: 10.5px;
+  font-weight: 400;
+}
+.muted { color: var(--text-3); }
+.mono { font-family: var(--mono); }
+
+/* ------------------------------------------------------------------ 总览矩阵 */
+
+.cover { font-size: 11.5px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.cover.bad { color: var(--danger); }
+.bars { display: flex; gap: 2px; width: 64px; margin-top: 6px; }
+.bars i { height: 2px; flex: 1; border-radius: 2px; background: var(--surface-3); }
+.bars i.ok { background: var(--ok); }
+.bars i.diff { background: var(--warn); }
+.bars i.miss { background: var(--danger); }
+.mx-cover { padding: 0 12px; }
+.mx-th { font-size: 11.5px; color: var(--text-2); font-weight: 500; }
+
+.mx-panel {
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--surface);
+  overflow: hidden;
+}
+.mx-panel .table-wrap { overflow-x: auto; }
+
+table.matrix {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  table-layout: fixed;
+}
+.matrix th {
+  height: 32px;
+  padding: 0 12px;
+  text-align: left;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--text-2);
+  background: var(--surface-2);
+  border-bottom: 1px solid var(--border);
+}
+.matrix td {
+  height: 58px;
+  padding: 0 12px;
+  vertical-align: middle;
