@@ -798,3 +798,103 @@ table.mx-grid { width: 100%; min-width: max-content; }
 .mx-flag.drift { color: var(--warn); }
 .mx-flag.secrec { color: var(--text-4); }
 .mx-flag.outdated { color: var(--warn); }
+.mx-flag svg { width: 11px; height: 11px; }
+.mx-legend { display: flex; align-items: center; gap: 14px; font-size: 11.5px; color: var(--text-3); margin-bottom: 10px; flex-wrap: wrap; }
+.mx-legend i { display: inline-block; width: 16px; height: 3px; border-radius: 2px; vertical-align: middle; margin-right: 5px; background: var(--text-2); }
+.mx-legend .l-part { background: var(--surface-3); box-shadow: inset 0 0 0 1px var(--border); }
+.mx-legend .l-sec { background: var(--warn); }
+.mx-gaps { margin-top: 14px; }
+.mx-gap {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 36px;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--hair);
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.mx-gap:hover { background: var(--surface-2); }
+.mx-gap-where { font-weight: 500; min-width: 130px; }
+.mx-gap-env { color: var(--text-3); min-width: 50px; }
+.mx-gap-what { color: var(--danger); }
+.mx-gap .btn { margin-left: auto; }
+.mx-gap-env, .mx-gap-what { font-size: 12px; }
+
+/* ------------------------------------------------------------------ 体检 */
+
+.doc-group { padding: 0 14px; }
+.doc-row { display: flex; gap: 10px; padding: 12px 0; border-bottom: 1px solid var(--hair); }
+.doc-row:last-child { border-bottom: none; }
+.doc-dot { width: 6px; height: 6px; border-radius: 50%; margin-top: 6px; flex: 0 0 6px; background: var(--text-4); }
+.doc-row.high .doc-dot { background: var(--danger); }
+.doc-row.mid .doc-dot { background: var(--warn); }
+.doc-row.low .doc-dot { background: var(--text-4); }
+.doc-main { min-width: 0; flex: 1; }
+.doc-title { font-size: 12.5px; font-weight: 500; color: var(--text); display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+.doc-kind { font-size: 10.5px; font-weight: 400; color: var(--text-3); border: 1px solid var(--border); border-radius: 3px; padding: 0 4px; }
+.doc-detail { margin-top: 3px; font-size: 12px; color: var(--text-2); }
+.doc-where { display: flex; gap: 5px; flex-wrap: wrap; margin-top: 7px; }
+.doc-chip {
+  height: 22px;
+  padding: 0 7px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--text-2);
+  font-size: 11px;
+}
+.doc-chip:hover { background: var(--surface-2); color: var(--text); border-color: var(--border-strong); }
+.doc-chip .muted { color: var(--text-4); }
+
+/* ------------------------------------------------------------------ 凭据 */
+
+.sec-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--hair);
+  font-size: 12px;
+  flex-wrap: wrap;
+}
+.sec-row:last-child { border-bottom: none; }
+.sec-key { font-weight: 500; color: var(--text); min-width: 150px; }
+.sec-mask { color: var(--text-4); letter-spacing: 1px; }
+.sec-used { font-size: 11.5px; }
+.reuse-row {
+  display: flex;
+  gap: 12px;
+  align-items: baseline;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--hair);
+  font-size: 12px;
+  flex-wrap: wrap;
+}
+.reuse-row:last-of-type { border-bottom: none; }
+.reuse-fp { color: var(--text-4); font-size: 10.5px; }
+.grid td.a, .vars td.a { width: 90px; }
+.act {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 4px;
+  color: var(--text-3);
+}
+.act svg { width: 13px; height: 13px; }
+.act:hover { background: var(--surface-3); color: var(--text); }
+.act.danger:hover { background: var(--danger-soft); color: var(--danger); }
+
+/* ------------------------------------------------------------------ 落差 */
+
+.df-list, .df-row { font-size: 12.5px; }
+.df-bar { background: var(--surface-3); height: 5px; border-radius: 3px; overflow: hidden; }
+.df-bar i { display: block; height: 100%; background: var(--warn); border-radius: 3px; }
+.df-row { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--hair); }
+.df-row:last-child { border-bottom: none; }
+.df-comp { font-weight: 500; }
+.df-n { font-variant-numeric: tabular-nums; }
+.detail-panel { margin-top: 12px; }
+
+/* ------------------------------------------------------------------ 表单 / 设置 */
