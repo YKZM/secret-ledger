@@ -198,3 +198,103 @@ async function loadComponents() {
  * 结果只在本次会话里有效，刷新后要重新检查。
  */
 function applyUpstreamFlags() {
+  if (!state.upstream) return;
+  for (const r of state.rows) {
+    r.outdated = state.upstream.rows.some(
+      (u) => u.slug === r.slug && u.env === r.env && u.outdated,
+    );
+  }
+  if (state.summary) {
+    state.summary.outdated = state.rows.filter((r) => r.outdated).length;
+  }
+}
+
+async function checkUpstream() {
+  if (state.upstreamBusy) return;
+  state.upstreamBusy = true;
+  render();
+  try {
+    state.upstream = await api('GET', '/api/versions/outdated');
+    applyUpstreamFlags();
+    const rows = state.upstream.rows || [];
+    const n = state.summary ? state.summary.outdated : 0;
+    // 查不到上游 ≠ 跟上了上游。这两种情况必须分开说。
+    const failed = rows.filter((r) => r.error || !r.latest);
+    if (!rows.length) {
+      toast('没有填镜像的实例 —— 先在「编辑元数据」里填上镜像才能查上游版本', 'warn');
+    } else if (failed.length === rows.length) {
+      toast(`查不到上游版本：${failed[0].error || '没查到标签'}`, 'warn');
+    } else if (failed.length) {
+      toast(`${rows.length} 个实例里 ${n} 个落后，${failed.length} 个没查到上游`, 'warn');
+    } else {
+      toast(n ? `${rows.length} 个实例里 ${n} 个落后了` : `${rows.length} 个实例都是最新的`,
+        n ? 'warn' : 'ok');
+    }
+  } catch (e) {
+    toast(e.message || '查上游失败', 'err');
+  }
+  state.upstreamBusy = false;
+  render();
+}
+
+function applyTheme() {
+  const t = state.theme;
+  const dark = t === 'dark' ||
+    (t === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  const btn = document.getElementById('theme-toggle');
+  if (btn) btn.innerHTML = dark ? (IC.sun || '') : (IC.moon || '');
+}
+
+// ---------------------------------------------------------------- 渲染入口
+
+function render() {
+  $$('#nav .nav-item').forEach((b) =>
+    b.classList.toggle('active', b.dataset.view === state.view));
+  // 记住焦点 —— 重画之后要还回去，不然输入框里的光标就没了
+  const act = document.activeElement;
+  const focusId = act && act.id ? act.id : null;
+  const caret = act && typeof act.selectionStart === 'number' ? act.selectionStart : null;
+  const main = $('#main');
+  if (state.view === 'overview') main.innerHTML = viewOverview();
+  else if (state.view === 'matrix') main.innerHTML = viewMatrix();
+  else if (state.view === 'drift') main.innerHTML = viewDrift();
+  else if (state.view === 'doctor') main.innerHTML = viewDoctor();
+  else if (state.view === 'credentials') main.innerHTML = viewCredentials();
+  else if (state.view === 'lifeline') main.innerHTML = viewLifeline();
+  else if (state.view === 'diff') main.innerHTML = viewDiff();
+  else if (state.view === 'export') main.innerHTML = viewExport();
+  else if (state.view === 'settings') main.innerHTML = viewSettings();
+  if (state.view === 'overview') renderSelectionBar();
+  if (focusId) {
+    const el = document.getElementById(focusId);
+    if (el && el !== document.activeElement) {
+      el.focus();
+      if (caret !== null && typeof el.setSelectionRange === 'function') {
+        try { el.setSelectionRange(caret, caret); } catch { /* 有的输入框不支持 */ }
+      }
+    }
+  }
+}
+
+function visibleRows() {
+  const f = state.filters;
+  let rows = state.rows.filter((r) => {
+    if (f.type && r.type !== f.type) return false;
+    if (f.tag && !r.tags.includes(f.tag)) return false;
+    if (f.env && r.env !== f.env) return false;
+    if (f.status && r.status !== f.status) return false;
+    if (f.q) {
+      const q = f.q.toLowerCase();
+      if (!(r.name.toLowerCase().includes(q) ||
+            r.env.toLowerCase().includes(q) ||
+            (r.tags || []).join(' ').toLowerCase().includes(q) ||
+            String(r.version || '').toLowerCase().includes(q))) return false;
+    }
+    return true;
+  });
+  const s = state.sort;
+  rows.sort((a, b) => {
+    let d = 0;
+    if (s.key === 'name') d = a.name.localeCompare(b.name, 'zh');
+    else if (s.key === 'env') d = a.env.localeCompare(b.env, 'zh');
