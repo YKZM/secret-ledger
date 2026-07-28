@@ -398,3 +398,103 @@ function envStateInfo(r) {
 /** 一个组件的所有实例排在一起。 */
 function groupByComponent(rows) {
   const map = new Map();
+  for (const r of rows) {
+    if (!map.has(r.slug)) map.set(r.slug, []);
+    map.get(r.slug).push(r);
+  }
+  // 环境顺序：配置里的顺序在前
+  const configured = (state.config?.envs || []).map((e) => e.name);
+  for (const list of map.values()) {
+    list.sort((a, b) => {
+      const ia = configured.indexOf(a.env);
+      const ib = configured.indexOf(b.env);
+      if (ia >= 0 && ib >= 0) return ia - ib;
+      if (ia >= 0) return -1;
+      if (ib >= 0) return 1;
+      return a.env.localeCompare(b.env);
+    });
+  }
+  return map;
+}
+
+/**
+ * 一张组件卡。
+ */
+function matrixRow(comp, rows, envs) {
+  const gaps = rows.filter((r) => r.status === 'gap');
+  const diffs = rows.filter((r) => r.status === 'changed');
+  const worst = gaps.length ? 'gap' : diffs.length ? 'diff' : 'ok';
+  const type = comp.type || '';
+  const tone = /数据库/.test(type) ? 'db' : /缓存/.test(type) ? 'rd'
+    : /异步|任务|worker/i.test(type) ? 'wk' : 'ap';
+  const abbr = /^[\x00-\x7f]/.test(comp.name)
+    ? comp.name.replace(/[^a-z0-9]/gi, '').slice(0, 2).toUpperCase()
+    : comp.name.slice(0, 1);
+
+  const cells = envs.map((env) => {
+    const r = rows.find((x) => x.env === env);
+    if (!r) {
+      return `<td class="mx-cell empty"><span class="none-label">—</span></td>`;
+    }
+    const st = envStateInfo(r);
+    const hint = st.cls === 'gap' ? (r.missing || [])[0]
+      : st.cls === 'diff' ? (r.changed || [])[0] : '';
+    return `<td class="mx-cell state-${st.cls}" data-act="row-open"
+      data-slug="${esc(r.slug)}" data-env="${esc(r.env)}"
+      title="${esc(r.name)} / ${esc(r.env)}${r.version ? ` · ${esc(r.version)}` : ''} · ${esc(st.text)}">
+      <div class="envcell">
+        <div class="meta">
+          <span class="ver">${esc(r.version || `${r.varCount} 变量`)}</span>
+          <span class="count">${r.varCount} 变量</span>
+        </div>
+        <button class="statuslink" data-act="status-diff"
+          data-slug="${esc(r.slug)}" data-env="${esc(r.env)}"
+          title="跟基线比一比，点开看差在哪"><i class="dot"></i>${esc(st.text)}</button>
+        <div class="hint">${hint ? esc(hint) : '&nbsp;'}</div>
+      </div>
+    </td>`;
+  }).join('');
+
+  const coverCells = envs.map((env) => {
+    const r = rows.find((x) => x.env === env);
+    if (!r || r.status === 'empty') return '<i></i>';
+    if (r.status === 'gap') return '<i class="miss"></i>';
+    if (r.status === 'changed') return '<i class="diff"></i>';
+    return '<i class="ok"></i>';
+  }).join('');
+  const okEnvs = envs.filter((env) => rows.some((x) => x.env === env && x.status === 'sync')).length;
+  const cover = `<td class="mx-cover">
+    <div class="cover${gaps.length ? ' bad' : ''}">${okEnvs}/${envs.length} 同步</div>
+    <div class="bars">${coverCells}</div>
+  </td>`;
+
+  return `<tr class="mx-comp-row ${worst}" data-slug="${esc(comp.slug)}">
+    <td class="mx-rowhead">
+      <div class="comp">
+        <span class="avatar tone-${tone}">${esc(abbr)}</span>
+        <div class="clines">
+          <button class="cname" data-act="row-open" data-slug="${esc(comp.slug)}"
+            data-env="${esc(rows[0]?.env || '')}">${esc(comp.name)}</button>
+          <div class="ckind">${esc(type)}${(comp.tags || []).length ? ' · ' + (comp.tags || []).map(esc).join(' · ') : ''}</div>
+        </div>
+      </div>
+    </td>${cells}${cover}</tr>`;
+}
+
+/** 上次检查上游的结果，一句话说明。查不到和「跟上了」是两回事。 */
+function upstreamNote() {
+  const u = state.upstream;
+  if (!u) return '';
+  const rows = u.rows || [];
+  const failed = rows.filter((r) => r.error || !r.latest);
+  const n = rows.filter((r) => r.outdated).length;
+  const parts = [];
+  if (rows.length) parts.push(`${rows.length} 个已查`);
+  if (n) parts.push(`${n} 个落后`);
+  if (failed.length) parts.push(`${failed.length} 个没查到`);
+  return parts.length ? `上次检查：${parts.join('，')}` : '上次检查：没有可查的实例';
+}
+
+// ---------------------------------------------------------------- 视图：总览
+
+function viewOverview() {
