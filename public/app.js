@@ -298,3 +298,103 @@ function visibleRows() {
     let d = 0;
     if (s.key === 'name') d = a.name.localeCompare(b.name, 'zh');
     else if (s.key === 'env') d = a.env.localeCompare(b.env, 'zh');
+    else if (s.key === 'version') d = compareVersionKeys(a.version, b.version);
+    else if (s.key === 'type') d = (a.type || '').localeCompare(b.type || '', 'zh');
+    else if (s.key === 'status') d = a.status.localeCompare(b.status);
+    else if (s.key === 'vars') d = a.varCount - b.varCount;
+    else if (s.key === 'updated') d = String(a.updatedAt || '').localeCompare(String(b.updatedAt || ''));
+    return d * s.dir;
+  });
+  return rows;
+}
+
+/**
+ * 状态胶囊 —— 三态，不是两态。
+ *
+ * 原来只有「正常 / 漂移」两档，结果**每个环境都挂红**：
+ * dev 的 HOST 本来就该和 prod 不一样，那不是漂移，是常态。
+ * 真正的问题（dev 缺了 prod 有的键）被噪音淹没了。
+ *
+ * 现在分三档：
+ *   ▲ 缺 N   基线有它没有   → 真问题，该补
+ *   ◆ 值不同 N  键都在，值不一样 → 正常，只作信息
+ *   ● 同步    键集合一致
+ *
+ * 点胶囊 → 右侧滑出「与基线的差异」三组清单。
+ */
+function statusBadge(r) {
+  const pill = (cls, text, title) =>
+    `<button class="badge ${cls} pill" data-act="status-diff"
+      data-slug="${esc(r.slug)}" data-env="${esc(r.env)}" title="${esc(title)}">${text}</button>`;
+  let out;
+  if (r.status === 'gap') {
+    out = pill('warn', `缺 ${r.missing.length}`,
+      `基线有它没有的 ${r.missing.length} 个变量 —— 点开看看是哪些`);
+  } else if (r.status === 'changed') {
+    out = pill('quiet', `值不同 ${r.changed.length}`,
+      `${r.changed.length} 个键的值和基线不一样（多半是正常的）—— 点开看看`);
+  } else if (r.status === 'sync') {
+    out = pill('ok', '同步', '键和基线完全一致 —— 点开看看');
+  } else if (r.status === 'empty') {
+    out = '<span class="badge muted">空</span>';
+  } else {
+    out = '<span class="badge muted">无基线</span>';
+  }
+  if (r.outdated) out += ' <span class="badge warn">落后</span>';
+  return out;
+}
+
+// ---------------------------------------------------------------- 总览：组件卡
+
+/**
+ * 组件卡 —— 总览页的基本单位。
+ *
+ * ## 为什么按组件分组，而不是一行一个实例
+ *
+ * 用户脑子里的清单是**组件**：「我有哪些 Redis、哪些 MySQL」。
+ * 不是实例：「Redis 的 dev 和 prod 是两个实例」——
+ * 那是同一件事的两面。
+ *
+ * 原来一行一个实例，结果是：
+ *   · 同一个组件的名字重复三遍（Redis、Redis、Redis）
+ *   · 每个组件的各个环境之间没有视觉联系，看不出它们**是一伙的**
+ *   · 表格里全是重复行，眼睛要在每行里重新定位「这是哪个组件」
+ *
+ * 改成一张卡一个组件，环境在里面横着排：
+ *   · 名字只出现一次
+ *   · 组件的各个环境一眼能横向对比（dev 缺了、prod 同步…）
+ *   · 组件的**状态**（有几个环境缺东西）可以直接写在卡头上
+ *
+ * ## 卡片上放什么
+ *
+ * 一个组件卡要回答三个问题：
+ *   1. 这是什么？（名字 + 类型 + 标签）
+ *   2. 它有哪几个环境，各自什么状态？（横排的格子）
+ *   3. 它整体有没有问题？（卡头右边的计数）
+ *
+ * 多余的东西（版本号、变量数）都收进格子里，不占卡头的位置。
+ */
+
+const ENV_TONE = {
+  prod: 'prod', dev: 'dev', test: 'test', staging: 'stage', qa: 'qa',
+};
+
+/** 环境的颜色键 —— 配置里写了颜色就用它，否则按名字猜。 */
+function envTone(env) {
+  const c = (state.config?.envs || []).find((e) => e.name === env);
+  if (c?.color) return c.color;
+  return ENV_TONE[env] || 'plain';
+}
+
+/** 状态 → 一句话 + 一个色。 */
+function envStateInfo(r) {
+  if (r.status === 'gap') return { cls: 'gap', glyph: '▲', text: `缺 ${r.missing.length}` };
+  if (r.status === 'changed') return { cls: 'diff', glyph: '◆', text: `不同 ${r.changed.length}` };
+  if (r.status === 'sync') return { cls: 'ok', glyph: '●', text: '同步' };
+  if (r.status === 'empty') return { cls: 'empty', glyph: '○', text: '空' };
+  return { cls: 'none', glyph: '—', text: '无基线' };
+}
+
+/** 一个组件的所有实例排在一起。 */
+function groupByComponent(rows) {
+  const map = new Map();
