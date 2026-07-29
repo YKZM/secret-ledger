@@ -498,3 +498,103 @@ function upstreamNote() {
 // ---------------------------------------------------------------- 视图：总览
 
 function viewOverview() {
+  const s = {
+    components: state.summary?.components || 0,
+    instances: state.summary?.instances || 0,
+    gap: state.summary?.gap || 0,
+    changed: state.summary?.changed || 0,
+    empty: state.summary?.empty || 0,
+    outdated: state.summary?.outdated || 0,
+  };
+  const rows = visibleRows();
+  const opts = collectOptions();
+  const f = state.filters;
+
+  /*
+   * 指标条
+   * ------------------------------------------------------------
+   * **不是四个方块，是一行数字。**
+   *
+   * 之前每个指标一个带边框的卡片 —— 又是四个盒子。
+   * 现在是一行：**数字大、标签小、竖线分隔**，像一句摘要。
+   *
+   * 「缺变量」那个数是**可点的** —— 它直接跳到有缺口的组件。
+   * 指标存在的意义就是「告诉你有问题，并让你一键过去」。
+   */
+  const stats = [
+    { n: s.components, l: '组件' },
+    { n: s.instances, l: '实例' },
+    { n: s.gap, l: '缺变量', warn: s.gap, act: 'ov-jump-gap' },
+    { n: s.changed, l: '值不同', hint: '键都在，只是值不一样 —— 通常是正常的' },
+    { n: s.outdated, l: '落后', warn: s.outdated, act: 'ov-jump-outdated' },
+    { n: s.empty, l: '空环境' },
+  ].filter((x) => x.n || x.l === '组件' || x.l === '实例').map((x) => {
+    const cls = `ov-stat${x.warn ? ' warn' : ''}${x.act ? ' clickable' : ''}`;
+    const attrs = x.act ? ` data-act="${x.act}"` : '';
+    const title = x.hint ? ` title="${esc(x.hint)}"` : '';
+    return `<${x.act ? 'button' : 'div'} class="${cls}"${attrs}${title}>
+      <b>${x.n}</b><span>${x.l}</span>
+    </${x.act ? 'button' : 'div'}>`;
+  }).join('');
+
+  /*
+   * 筛选片
+   * ------------------------------------------------------------
+   * 光写「类型」「标签」是**没用的** —— 用户不知道里面有什么，
+   * 也不知道该点开还是该跳过。
+   *
+   * 所以每片都带上**选项数**和一个下拉箭头：
+   *   类型 3 ▾   ← 「一共三种类型，点开选」
+   * 选中之后直接显示选中的值。
+   */
+  const chip = (kind, label, value, list) => {
+    if (!list.length) return '';
+    const on = f[kind] ? ' on' : '';
+    const count = list.length;
+    const shown = f[kind] ? ' <span class="x">✕</span>' : ' <span class="cv">▾</span>';
+    const text = f[kind] ? `${label}：${f[kind]}` : `${label} ${count}`;
+    return `<button class="chip${on}" data-act="filter-open" data-kind="${kind}"
+      data-label="${esc(label)}" data-options="${esc(JSON.stringify(list))}"
+      title="${esc(label)}（${count} 项）">${esc(text)}${shown}</button>`;
+  };
+
+  const toolbar = `
+    <div class="tb-filters">
+      ${chip('type', '类型', f.type, opts.types)}
+      ${chip('tag', '标签', f.tag, opts.tags)}
+      ${chip('env', '环境', f.env, opts.envs)}
+      ${chip('status', '状态', f.status, opts.statuses)}
+      ${(f.type || f.tag || f.env || f.status || f.q)
+        ? `<button class="chip" data-act="filter-clear">${IC.x} 清除</button>` : ''}
+    </div>
+    <input type="search" id="filter-q" data-act="filter-q" placeholder="过滤组件 / 环境 / 版本"
+      value="${esc(f.q)}" class="tb-q">
+    <div class="tb-actions">
+      <button class="chip" data-act="upstream-check" title="联网查 Docker Hub 的最新版本，结果只在本页有效"
+        ${state.upstreamBusy ? 'disabled' : ''}>
+        ${state.upstreamBusy ? '查上游…' : '检查上游版本'}</button>
+      <button class="chip" data-act="tm-open" title="打开时间机器：一条轴看所有组件的改动时间线">${IC.history} 时间机器</button>
+    </div>
+    ${state.upstream ? `<span class="muted" style="font-size:11.5px">${esc(upstreamNote())}</span>` : ''}
+    <span class="muted tb-count">${rows.length} 个实例</span>`;
+
+  // ── 按组件分组：一张卡一个组件，环境在卡里横排 ──────────────
+  const groups = groupByComponent(rows);
+  const compMeta = new Map((state.comps || []).map((c) => [c.slug, c]));
+  for (const r of rows) {
+    if (!compMeta.has(r.slug)) {
+      compMeta.set(r.slug, { slug: r.slug, name: r.name, type: r.type, tags: r.tags });
+    }
+  }
+  const cardList = [...groups.entries()].map(([slug, list]) => ({
+    slug, rows: list,
+    comp: compMeta.get(slug) || { slug, name: slug, type: '', tags: [] },
+  }));
+  const sort = state.sort;
+  const rank = (x) => (x.rows.some((r) => r.status === 'gap')
+    ? 0 : x.rows.some((r) => r.status === 'changed') ? 1 : 2);
+  cardList.sort((a, b) => {
+    let d = 0;
+    if (sort.key === 'name') d = a.comp.name.localeCompare(b.comp.name, 'zh');
+    else if (sort.key === 'env') d = (a.rows[0]?.env || '').localeCompare(b.rows[0]?.env || '', 'zh');
+    else if (sort.key === 'vars') d = b.rows.length - a.rows.length;
