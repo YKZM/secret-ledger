@@ -698,3 +698,103 @@ function viewSeen() {
         <span class="sn-lane-n">${l.rows.length} 处</span>
       </div>
       <div class="sn-rows">${items}</div>
+    </div>`;
+  }).join('');
+
+  return `<div class="sn-bar hot">
+    <span class="sn-ico">${IC.clock}</span>
+    <span class="sn-txt">自 ${esc(fmtTime(s.at))} 记下以来，
+      <b>${t.lanes} 个实例</b>改了，<b>${t.added + t.removed + t.changed} 处改动</b>${
+        t.secretChanged ? `（含 ${t.secretChanged} 处密码）` : ''}</span>
+    <button class="btn sm" data-act="seen-toggle">${
+      state.seenOpen ? '▾ 收起' : '▸ 看看改了什么'}</button>
+    <button class="btn sm" data-act="seen-mark">${IC.clock} 记下此刻</button>
+  </div>
+  ${state.seenOpen ? `<div class="sn-detail">${rows}</div>` : ''}`;
+}
+
+async function loadSeen() {
+  try {
+    state.seen = await api('GET', '/api/seen');
+  } catch (e) {
+    state.seen = null;
+  }
+  if (state.view === 'overview') render();
+}
+
+function collectOptions() {
+  const types = new Set(); const tags = new Set(); const envs = new Set();
+  const statuses = new Set();
+  for (const r of state.rows) {
+    if (r.type) types.add(r.type);
+    (r.tags || []).forEach((t) => tags.add(t));
+    envs.add(r.env);
+    statuses.add(r.status);
+  }
+  const statusLabel = {
+    ok: '无基线', sync: '同步', gap: '缺变量', changed: '值不同', empty: '空环境',
+  };
+  return {
+    types: [...types].sort(),
+    tags: [...tags].sort(),
+    envs: [...envs].sort(),
+    statuses: [...statuses].sort().map((s) => ({ value: s, label: statusLabel[s] || s })),
+  };
+}
+
+function renderSelectionBar() {
+  $$('.selection-bar').forEach((e) => e.remove());
+  if (!state.selected.size) return;
+  const bar = document.createElement('div');
+  bar.className = 'selection-bar';
+  bar.innerHTML = `<span>已选 <b>${state.selected.size}</b> 项</span>
+    <button class="btn primary sm" data-act="sel-export">导出所选</button>
+    <button class="btn sm" data-act="sel-clear">清除</button>`;
+  document.body.appendChild(bar);
+}
+
+// ---------------------------------------------------------------- 差异台
+
+/**
+ * 差异台 —— 右边停靠的一块，不是弹窗。
+ *
+ * 总览表上那个胶囊点开就是它。左边的表格还在，右边滑出来三组清单：
+ *   ▲ 缺变量   基线有它没有 —— 该补
+ *   ◆ 值不同   键都在，值不一样 —— 正常，多半是 dev 的 HOST 故意跟 prod 不同
+ *   ＋ 多出来的 它有基线没有 —— 只是记下来，不报警
+ *
+ * 改动先**攒在待办里**，点「应用」才写 —— 一次改动只留一版历史，
+ * 而不是补三个键就多出三版。
+ */
+async function openBench(slug, env) {
+  const g = {
+    slug,
+    env,
+    loading: true,
+    data: null,
+    error: null,
+    drafts: new Map(),      // 改到一半还没「攒进待办」的值
+    pending: { adds: new Map(), overwrites: new Set(), removes: new Set() },
+  };
+  state.gap = g;
+  renderBench();
+  try {
+    const data = await api('GET',
+      `/api/components/${encodeURIComponent(slug)}/envs/${encodeURIComponent(env)}/diff`);
+    if (state.gap !== g) return;          // 用户已经切到别的行去了
+    g.data = data;
+    g.loading = false;
+  } catch (e) {
+    if (state.gap !== g) return;
+    g.loading = false;
+    g.error = e.message || '取差异失败';
+  }
+  renderBench();
+}
+
+function closeBench() {
+  state.gap = null;
+  renderBench();
+}
+
+/** 待办里一共有几处要写。 */
