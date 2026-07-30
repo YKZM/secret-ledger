@@ -598,3 +598,103 @@ function viewOverview() {
     if (sort.key === 'name') d = a.comp.name.localeCompare(b.comp.name, 'zh');
     else if (sort.key === 'env') d = (a.rows[0]?.env || '').localeCompare(b.rows[0]?.env || '', 'zh');
     else if (sort.key === 'vars') d = b.rows.length - a.rows.length;
+    else if (sort.key === 'status') d = rank(a) - rank(b);
+    else d = a.comp.name.localeCompare(b.comp.name, 'zh');
+    return d * sort.dir;
+  });
+
+  const empties = cardList.length ? '' : `<tr><td colspan="${envs.length + 2}"><div class="empty">
+    <b>${state.rows.length ? '没有符合筛选条件的组件' : '还没有任何组件'}</b>
+    ${state.rows.length ? '试试放宽筛选条件' : '用「导入」把散落的 .env 文件一次性收进来'}
+  </div></td></tr>`;
+
+  // 列 = 环境。用配置里的顺序；过滤了环境就只留那一列。
+  let envs = (state.config?.envs || []).map((e) => e.name);
+  if (!envs.length) envs = [...new Set(state.rows.map((r) => r.env))];
+  for (const r of state.rows) if (!envs.includes(r.env)) envs.push(r.env);
+  if (state.filters.env) envs = envs.filter((e) => e === state.filters.env);
+  const baseline = state.config?.baselineEnv;
+  const head = envs.map((env) => `<th class="th-env">
+    <span class="envdot tone-${esc(envTone(env))}"></span>${esc(env)}
+    ${env === baseline ? '<span class="tag-base">基线</span>' : ''}</th>`).join('')
+    + '<th class="th-cover">覆盖</th>';
+  const body = cardList.map((x) => matrixRow(x.comp, x.rows, envs)).join('');
+  const matrix = `<div class="panel mx-panel"><div class="table-wrap"><table class="matrix">
+    <thead><tr><th class="th-comp">组件<span class="th-n">${cardList.length}</span></th>${head}</tr></thead>
+    <tbody>${body}${empties}
+      <tr class="addrow"><td colspan="${envs.length + 2}">
+        <button class="addbtn" data-act="comp-new">${IC.plus || ''}加一个组件</button>
+      </td></tr>
+    </tbody>
+  </table></div></div>`;
+
+  return `
+    <div class="page-head">
+      <div class="page-id">
+        <h1 class="page-title">${state.ovMode === 'topo' ? '拓扑' : '总览'}</h1>
+        <span class="page-sub">${state.ovMode === 'topo'
+          ? '谁连着谁 —— 边是读出来的，不是配出来的'
+          : '每个组件的每个环境，一眼看清记全了没有'}</span>
+      </div>
+      <div class="ov-stats">${stats}</div>
+      <div class="ov-modes">
+        <button class="${state.ovMode === 'list' ? 'on' : ''}" data-act="ov-mode"
+          data-mode="list">${IC["layout-grid"]} 清单</button>
+        <button class="${state.ovMode === 'topo' ? 'on' : ''}" data-act="ov-mode"
+          data-mode="topo">${IC["git-fork"]} 拓扑</button>
+      </div>
+      <button class="btn" style="margin-left:auto" data-act="import-open">${IC.upload} 导入 .env</button>
+    </div>
+    ${state.ovMode === 'topo' ? viewTopology() : `
+    ${viewSeen()}
+    <div class="toolbar">${toolbar}</div>
+    ${matrix}`}`;
+}
+
+function viewSeen() {
+  const s = state.seen;
+  if (!s) return '';
+  const t = s.totals || { lanes: 0, added: 0, removed: 0, changed: 0 };
+  const lanes = (s.diff && s.diff.lanes) || [];
+
+  if (!s.at && !Object.keys(s.lanes || {}).length) {
+    return `<div class="sn-bar fresh">
+      <span class="sn-ico">${IC.clock}</span>
+      <span class="sn-txt">还没记过基线 —— 看完点「记下此刻」，
+        下次进来就知道这几处改了哪些。</span>
+      <button class="btn sm" data-act="seen-mark">${IC.clock} 记下此刻</button>
+    </div>`;
+  }
+
+  if (!lanes.length) {
+    return `<div class="sn-bar calm">
+      <span class="sn-ico">${IC.clock}</span>
+      <span class="sn-txt">自 ${esc(fmtTime(s.at))} 记下以来，<b>什么都没变</b>。</span>
+      <button class="btn sm" data-act="seen-mark">${IC.clock} 记下此刻</button>
+    </div>`;
+  }
+
+  const rows = lanes.map((l) => {
+    const items = l.rows.map((r) => {
+      const op = r.kind === 'add' ? '+' : r.kind === 'del' ? '−' : '~';
+      const from = r.kind === 'add' ? '' : r.secret
+        ? `<span class="mono sn-secret">${KEYICON} ${esc(r.from && r.from.replace('@secret:', ''))}</span>`
+        : `<span class="mono">${esc(r.from)}</span>`;
+      const to = r.kind === 'del' ? '' : r.secret
+        ? `<span class="mono sn-secret">${KEYICON} ${esc(r.to && r.to.replace('@secret:', ''))}</span>`
+        : `<span class="mono">${esc(r.to)}</span>`;
+      return `<div class="sn-row">
+        <span class="sn-op ${r.kind}">${op}</span>
+        <span class="mono sn-k">${esc(r.key)}</span>
+        ${from ? `<span class="sn-from">${from}</span><span class="sn-arrow">→</span>` : ''}
+        <span class="sn-to">${to}</span>
+      </div>`;
+    }).join('');
+    return `<div class="sn-lane" data-act="seen-open" data-slug="${esc(l.slug)}" data-env="${esc(l.env)}"
+      data-version="${esc(l.toId || '')}">
+      <div class="sn-lane-head">
+        <span class="sn-lane-where"><b>${esc(l.name)}</b>/${esc(l.env)}</span>
+        <span class="muted">${l.fromId ? `${esc(l.fromId)} → ${esc(l.toId || '')}` : '（之前没有记录）'}</span>
+        <span class="sn-lane-n">${l.rows.length} 处</span>
+      </div>
+      <div class="sn-rows">${items}</div>
