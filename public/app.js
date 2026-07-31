@@ -798,3 +798,103 @@ function closeBench() {
 }
 
 /** 待办里一共有几处要写。 */
+function benchPendingCount(g) {
+  return g.pending.adds.size + g.pending.overwrites.size + g.pending.removes.size;
+}
+
+function benchValueOf(g, key) {
+  if (g.drafts.has(key)) return g.drafts.get(key);
+  if (g.pending.adds.has(key)) return g.pending.adds.get(key);
+  const m = (g.data.missing || []).find((x) => x.key === key);
+  if (!m) return '';
+  return m.isSecret ? (m.secretRef || '') : (m.value || '');
+}
+
+function renderBench() {
+  const el = $('#bench');
+  const g = state.gap;
+  if (!g) {
+    el.hidden = true;
+    el.innerHTML = '';
+    document.body.classList.remove('bench-open');
+    return;
+  }
+  el.hidden = false;
+  document.body.classList.add('bench-open');
+
+  const head = (sub) => `<div class="bench-head">
+    <div style="flex:1">
+      <div class="bench-h1">与基线的差异</div>
+      <div class="bench-sub">${sub}</div>
+    </div>
+    <button class="icon-btn" data-act="bench-close" title="收起">${IC.x}</button>
+  </div>`;
+
+  if (g.loading) {
+    el.innerHTML = `${head('正在比…')}<div class="bench-body"><div class="empty">正在比…</div></div>`;
+    return;
+  }
+  if (g.error) {
+    el.innerHTML = `${head('')}<div class="bench-body"><div class="empty"><b>没能取到差异</b>
+      <span class="muted">${esc(g.error)}</span></div></div>`;
+    return;
+  }
+
+  const d = g.data;
+  const p = g.pending;
+  const n = benchPendingCount(g);
+  const sub = `${d.name} · ${d.env} ←→ ${d.baseEnv}`;
+
+  if (d.isBaseline) {
+    el.innerHTML = `${head(sub)}<div class="bench-body"><div class="empty">
+      <b>${esc(d.env)} 就是基线</b>
+      <span class="muted">它自己跟自己比当然没有差异。换个环境看看。</span>
+    </div></div>`;
+    return;
+  }
+  if (!d.hasBaseline) {
+    el.innerHTML = `${head(sub)}<div class="bench-body"><div class="empty">
+      <b>没有基线可比</b>
+      <span class="muted">这个组件还没有 <b>${esc(d.baseEnv)}</b> 环境，
+      先把基线环境建出来，才知道别的环境缺了什么。</span>
+    </div></div>`;
+    return;
+  }
+
+  // 缺变量：可以就地改值再补上
+  const missing = (d.missing || []).map((m) => {
+    const staged = p.adds.has(m.key);
+    const val = benchValueOf(g, m.key);
+    return `<div class="bi${staged ? ' staged' : ''}">
+      <span class="bi-k mono">${esc(m.key)}</span>
+      <input class="bi-in mono" data-act="bench-input" data-key="${esc(m.key)}"
+        value="${esc(val)}" placeholder="${m.isSecret ? '密钥引用名' : '值'}"
+        title="${m.isSecret ? '填的是密钥文件里的引用名 —— 明文不进清单' : '基线里的值，可以改'}">
+      ${m.isSecret ? `<span class="bi-tag" title="密钥引用">${KEYICON}</span>` : ''}
+      <button class="btn sm ${staged ? '' : 'primary'}" data-act="bench-add" data-key="${esc(m.key)}">
+        ${staged ? '撤回' : '补上'}</button>
+    </div>`;
+  }).join('');
+
+  // 值不同：两个值摆一起，让人一眼看出「这个不一样是故意的还是漏了」
+  const changed = (d.changed || []).map((c) => {
+    const staged = p.overwrites.has(c.key);
+    const mine = c.mine || {};
+    const show = (x) => (x.isSecret ? (x.secretRef || '（密钥）') : (x.value || '（空）'));
+    return `<div class="bi${staged ? ' staged' : ''}">
+      <span class="bi-k mono">${esc(c.key)}</span>
+      <div class="bi-cmp">
+        <span class="bi-v"><i>基线</i><b class="mono">${esc(show(c))}</b></span>
+        <span class="bi-arrow">≠</span>
+        <span class="bi-v"><i>这里</i><b class="mono">${esc(show(mine))}</b></span>
+      </div>
+      <button class="btn sm ${staged ? '' : ''}" data-act="bench-overwrite" data-key="${esc(c.key)}"
+        ${staged ? 'disabled' : ''}>${staged ? '已改回' : '用基线的'}</button>
+    </div>`;
+  }).join('');
+
+  // 多出来的：多半是 dev 特有的配置，留着也没坏处
+  const extra = (d.extra || []).map((x) => {
+    const staged = p.removes.has(x.key);
+    return `<div class="bi${staged ? ' staged' : ''}">
+      <span class="bi-k mono">${esc(x.key)}</span>
