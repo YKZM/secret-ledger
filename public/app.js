@@ -898,3 +898,103 @@ function renderBench() {
     const staged = p.removes.has(x.key);
     return `<div class="bi${staged ? ' staged' : ''}">
       <span class="bi-k mono">${esc(x.key)}</span>
+      <span class="bi-v"><b class="mono">${esc(x.isSecret ? (x.secretRef || '（密钥）') : (x.value || ''))}</b></span>
+      <button class="btn sm" data-act="bench-remove" data-key="${esc(x.key)}">
+        ${staged ? '撤回' : '删掉'}</button>
+    </div>`;
+  }).join('');
+
+  const group = (cls, title, hint, body, count) => `
+    <section class="bg ${cls}">
+      <div class="bg-head"><b>${title}</b><span class="bg-n">${count}</span></div>
+      ${hint ? `<div class="bg-hint">${hint}</div>` : ''}
+      ${body || '<div class="bg-empty">没有</div>'}
+    </section>`;
+
+  el.innerHTML = `${head(sub)}
+    <div class="bench-body">
+      ${group('gap', '▲ 缺变量', '基线里有、这个环境没有的键 —— 补上它们',
+        missing, (d.missing || []).length)}
+      ${group('chg', '◆ 值不同', '键都在，值不一样 —— 这通常是故意的（dev 的 HOST 本来就不该跟 prod 一样）',
+        changed, (d.changed || []).length)}
+      ${group('ext', '＋ 多出来的', '这个环境有、基线没有的键 —— 只记下来，不报警',
+        extra, (d.extra || []).length)}
+    </div>
+    <div class="bench-foot">
+      <span class="muted">${n ? `攒了 ${n} 处改动` : '攒好了再应用 —— 一次改动只留一版历史'}</span>
+      <div class="bench-actions">
+        ${n ? '<button class="btn sm" data-act="bench-reset">重来</button>' : ''}
+        <button class="btn primary sm" data-act="bench-apply" ${n ? '' : 'disabled'}>应用</button>
+      </div>
+    </div>`;
+}
+
+/** 把待办一次写回去 —— 后端合成一版，历史里只多一条。 */
+async function applyBench() {
+  const g = state.gap;
+  if (!g || !g.data) return;
+  const p = g.pending;
+  const n = benchPendingCount(g);
+  if (!n) return;
+  const missMap = new Map((g.data.missing || []).map((m) => [m.key, m]));
+  const body = {
+    base: g.data.baseEnv,
+    add: [...p.adds].map(([key, v]) => {
+      const m = missMap.get(key);
+      // 密钥只送引用名 —— 明文一个字都不往外走
+      return m && m.isSecret ? { key, ref: v } : { key, value: v };
+    }),
+    overwrite: [...p.overwrites],
+    remove: [...p.removes],
+  };
+  try {
+    const res = await api('POST',
+      `/api/components/${encodeURIComponent(g.slug)}/envs/${encodeURIComponent(g.env)}/fill`, body);
+    toast(`已写入 ${body.add.length + body.overwrite.length + body.remove.length} 处，记为 ${res.version}`, 'ok');
+    p.adds.clear(); p.overwrites.clear(); p.removes.clear();
+    await loadComponents();
+    render();                       // 总览表的状态胶囊要跟着变
+    if (state.drawer && state.drawer.slug === g.slug) await openDrawer(g.slug, g.env);
+    const data = await api('GET',
+      `/api/components/${encodeURIComponent(g.slug)}/envs/${encodeURIComponent(g.env)}/diff`);
+    if (state.gap === g) { g.data = data; g.loading = false; }
+    renderBench();
+  } catch (e) {
+    toast(e.message || '写回去失败', 'err');
+  }
+}
+
+// ---------------------------------------------------------------- 视图：覆盖矩阵
+
+/**
+ * 覆盖矩阵：组件（行）× 环境（列）。
+ *
+ * 这是「存得下（广度）」那一半的兑现点。
+ * 总览表是按行看的 —— 你得一行一行扫，才能发现「test 环境压根没记密码」。
+ * 矩阵是按格子看的 —— 缺口自己会跳出来。
+ *
+ * 一个格子画四段：**地址 / 端口 / 用户 / 密码**。
+ * 填了就是实心，缺就是空心，一眼就知道缺哪一段。
+ */
+function viewMatrix() {
+  const m = state.matrix;
+  if (!m) return '<div class="empty">正在算覆盖矩阵…</div>';
+
+  const only = state.matrixOnlyGaps;
+  const comps = m.components.filter((c) => {
+    if (!only) return true;
+    return m.envs.some((e) => {
+      const cell = c.cells[e];
+      return cell && cell.varCount > 0 && cell.gaps.length > 0;
+    });
+  });
+
+  const roleLabel = { host: '地址', port: '端口', user: '用户', password: '密码' };
+  const roleOrder = ['host', 'port', 'user', 'password'];
+  const focus = state.mxFocus;
+  // 高亮时，不在焦点里的格子淡下去 —— 矩阵是整体的，别把人拽走
+  const dim = (env, slug) =>
+    (focus.env && focus.env !== env) || (focus.slug && focus.slug !== slug);
+
+  const head = `<tr>
+    <th class="mx-rowhead"><span class="mx-th">组件</span></th>
