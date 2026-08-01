@@ -998,3 +998,103 @@ function viewMatrix() {
 
   const head = `<tr>
     <th class="mx-rowhead"><span class="mx-th">组件</span></th>
+    ${m.envs.map((e) => {
+      const filled = comps.filter((c) => c.cells[e] && c.cells[e].varCount > 0).length;
+      const on = focus.env === e;
+      return `<th class="mx-colhead${on ? ' on' : ''}" data-act="mx-env" data-env="${esc(e)}"
+        title="只看 ${esc(e)}">${esc(e)}<span class="mx-colcount">${filled}/${comps.length}</span></th>`;
+    }).join('')}
+  </tr>`;
+
+  const body = comps.map((c) => {
+    const cells = m.envs.map((e) => {
+      const cell = c.cells[e];
+      const faded = dim(e, c.slug) ? ' faded' : '';
+      if (!cell) {
+        return `<td class="mx-cell${faded}"><div class="mx-box empty" style="cursor:default">
+          <div class="mx-pips">${roleOrder.map(() => '<span class="mx-pip"></span>').join('')}</div>
+          <div class="mx-meta"><span class="mx-n">—</span></div></div></td>`;
+      }
+      const pips = roleOrder.map((r) => {
+        const on = cell.roles[r].length > 0;
+        const sec = r === 'password' && on;
+        const names = cell.roles[r];
+        const title = names.length
+          ? `${roleLabel[r]}：${names.join('、')}`
+          : `缺 ${roleLabel[r]}`;
+        return `<span class="mx-pip${on ? ' on' : ''}${sec ? ' sec' : ''}" title="${esc(title)}"></span>`;
+      }).join('');
+      const flags = [];
+      if (cell.status === 'gap') {
+        flags.push(`<span class="mx-flag gap" title="基线有它没有的 ${cell.missing.length} 个变量">缺${cell.missing.length}</span>`);
+      } else if (cell.status === 'changed') {
+        flags.push(`<span class="mx-flag drift" title="${cell.changed.length} 个键的值和基线不一样（正常）">不同 ${cell.changed.length}</span>`);
+      }
+      if (cell.secretCount) flags.push(`<span class="mx-flag secrec" title="含密钥变量">${IC["key-round"]}</span>`);
+      if (cell.outdated) flags.push('<span class="mx-flag outdated">落后</span>');
+      if (cell.gaps.length) flags.push(`<span class="mx-flag gap">缺${cell.gaps.length}</span>`);
+      const tip = [
+        `${c.name} / ${e}`,
+        cell.varCount ? `${cell.varCount} 个变量` : '这个环境还没有变量',
+        cell.version ? `版本 ${cell.version}` : '',
+        cell.gaps.length ? `缺：${cell.gaps.map((r) => roleLabel[r]).join('、')}` : '该记的都记了',
+      ].filter(Boolean).join(' · ');
+      return `<td class="mx-cell${faded}"><div class="mx-box${cell.varCount ? '' : ' empty'}"
+        data-act="mx-cell" data-slug="${esc(c.slug)}" data-env="${esc(e)}" title="${esc(tip)}">
+        <div class="mx-pips">${pips}</div>
+        <div class="mx-meta"><span class="mx-n">${cell.present.length}/4</span>
+          <span>${cell.varCount} 变量</span>${flags.join('')}</div>
+      </div></td>`;
+    }).join('');
+    const rowFaded = focus.slug && focus.slug !== c.slug ? ' faded' : '';
+    return `<tr class="${rowFaded}">
+      <th class="mx-rowhead"><div class="mx-name${focus.slug === c.slug ? ' on' : ''}"
+        data-act="mx-comp" data-slug="${esc(c.slug)}" data-name="${esc(c.name)}">
+        <b>${esc(c.name)}</b>
+        ${c.type ? `<span class="tag">${esc(c.type)}</span>` : ''}
+        ${c.tags.map((t) => `<span class="tag">${esc(t)}</span>`).join('')}
+      </div></th>
+      ${cells}
+    </tr>`;
+  }).join('');
+
+  const gapRows = m.gaps.map((g) => `
+    <div class="mx-gap" data-act="mx-cell" data-slug="${esc(g.slug)}" data-env="${esc(g.env)}">
+      <span class="mx-gap-where">${esc(g.name)}</span>
+      <span class="mx-gap-env">${esc(g.env)}</span>
+      <span class="mx-gap-what">缺 ${esc(g.label)}</span>
+      <button class="btn sm">去补 →</button>
+    </div>`).join('');
+
+  const s = m.summary;
+  return `
+    <div class="page-head">
+      <h1 class="page-title">覆盖</h1>
+      <span class="page-sub">每个组件的每个环境，地址 / 端口 / 用户 / 密码记全了没有</span>
+      <span style="margin-left:auto;display:flex;gap:8px">
+        <button class="chip${only ? ' on' : ''}" data-act="mx-toggle-gaps">
+          ${only ? IC.check + " " : ""}只设有缺口的</button>
+        <button class="chip" data-act="tm-open">${IC.history} 时间机器</button>
+      </span>
+    </div>
+    <div class="ov-stats">
+      <div class="ov-stat"><b>${s.cells}</b><span>个格子</span></div>
+      <div class="ov-stat"><b>${s.full}</b><span>完整</span></div>
+      <div class="ov-stat${s.partial ? ' warn' : ''}"><b>${s.partial}</b><span>有缺口</span></div>
+      ${s.empty ? `<div class="ov-stat"><b>${s.empty}</b><span>空环境</span></div>` : ''}
+    </div>
+    <div class="card card-pad">
+      <div class="mx-legend">
+        <span><i class="l-full"></i>实心 = 这一项记了</span>
+        <span><i class="l-part"></i>空心 = 缺</span>
+        <span><i class="l-sec"></i>橙 = 密码</span>
+        <span style="margin-left:auto">点格子看详情 · 点环境名只看那一列</span>
+      </div>
+      <div class="mx-wrap">
+        <table class="mx-grid">
+          <thead>${head}</thead>
+          <tbody>${body || `<tr><td colspan="${m.envs.length + 1}"><div class="empty">
+            ${m.gaps.length ? '没有有缺口的组件' : '还没有任何组件'}</div></td></tr>`}</tbody>
+        </table>
+      </div>
+    </div>
