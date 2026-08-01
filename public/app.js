@@ -1098,3 +1098,103 @@ function viewMatrix() {
         </table>
       </div>
     </div>
+    ${m.gaps.length ? `
+      <div class="section-title">缺口 <span class="muted" style="font-weight:400">${m.gaps.length} 处</span></div>
+      <div class="card card-pad"><div class="mx-gaps">${gapRows}</div></div>` : ''}`;
+}
+
+async function loadMatrix() {
+  try {
+    state.matrix = await api('GET', '/api/matrix');
+  } catch (e) {
+    state.matrix = { envs: [], components: [], gaps: [], summary: {} };
+    toast(e.message, 'err');
+  }
+  if (state.view === 'matrix') render();
+}
+
+// ---------------------------------------------------------------- 视图：落差矩阵
+
+/**
+ * 落差矩阵：环境 × 环境。
+ *
+ * 别的视图都只跟基线比。这里每一对环境都比一遍 ——
+ * 「test 和 dev 哪个更接近 prod」，只看基线是答不出来的。
+ *
+ * 图形上刻意不做成又一个方格表 —— 方格表在这个工具里已经有三个了。
+ * 这里用**一组连通的块**：两个环境之间画一条线，
+ * 线越粗 = 落差越大。四个环境的时候，一眼就能看出谁跟谁是一伙的。
+ */
+function viewDrift() {
+  const d = state.drift;
+  if (!d) return '<div class="card card-pad"><div class="empty">正在算落差…</div></div>';
+  if (d.envs.length < 2) {
+    return `<div class="card card-pad"><div class="empty">
+      <b>只有一个环境，落差无从谈起</b>
+      再加一个环境就能看出它们差多少。
+    </div></div>`;
+  }
+
+  // 兜底：加载失败时 summary 是 {}，不兜底就会渲染出 undefined
+  const s = {
+    envs: d.summary?.envs || d.envs.length,
+    pairs: d.summary?.pairs || 0,
+    drifted: d.summary?.drifted || 0,
+    maxDrop: d.summary?.maxDrop || 0,
+    worst: d.summary?.worst || null,
+  };
+  const max = Math.max(1, s.maxDrop);
+
+  // 落差榜 —— 最drifted的一对排最前
+  const ranked = d.pairs.map((p) => {
+    const cell = d.cells[`${p.a}|${p.b}`];
+    const pct = Math.round((cell.drop / max) * 100);
+    const isBase = d.baselineEnv && (p.a === d.baselineEnv || p.b === d.baselineEnv);
+    return `<div class="df-row${state.driftPair === `${p.a}|${p.b}` ? ' on' : ''}"
+      data-act="drift-pair" data-a="${esc(p.a)}" data-b="${esc(p.b)}">
+      <span class="df-pair"><b>${esc(p.a)}</b><span class="df-vs">↔</span><b>${esc(p.b)}</b>
+        ${isBase ? '<span class="df-base">跟基线</span>' : ''}</span>
+      <span class="df-bar"><i style="width:${pct}%"></i></span>
+      <span class="df-n"><b>${cell.drop}</b> 个键不一样</span>
+      <span class="df-ch">值不同 ${cell.changed}${cell.secretChanged ? ` · ${KEYICON}${cell.secretChanged}` : ''}</span>
+    </div>`;
+  }).join('');
+
+  // 跟基线的落差 —— 单拎出来，因为这是最常问的
+  const vsBase = d.envs.filter((e) => e !== d.baselineEnv).map((e) => {
+    const v = d.vsBaseline[e] || { drop: 0, changed: 0 };
+    const pct = Math.round((v.drop / max) * 100);
+    return `<div class="df-base-row">
+      <span class="df-pair"><b>${esc(d.baselineEnv)}</b><span class="df-vs">↔</span><b>${esc(e)}</b></span>
+      <span class="df-bar"><i style="width:${pct}%"></i></span>
+      <span class="df-n"><b>${v.drop}</b> 个键不一样</span>
+      <span class="df-ch">值不同 ${v.changed}</span>
+    </div>`;
+  }).join('');
+
+  const detail = state.driftPair ? state.driftDetail : null;
+  const detailBlock = detail ? `
+    <div class="df-detail">
+      <div class="df-detail-h">
+        <b>${esc(detail.envA)}</b> <span class="muted">↔</span> <b>${esc(detail.envB)}</b>
+        <span class="muted">${detail.totals.onlyA + detail.totals.onlyB} 个键不一样</span>
+        <button class="icon-btn" data-act="drift-close" style="margin-left:auto">${IC.x}</button>
+      </div>
+      ${detail.totals.sharedSecret ? `<div class="df-shared">
+        ${KEYICON} 有 <b>${detail.totals.sharedSecret}</b> 个密钥被这两个环境共用 ——
+        密钥文件是共享的一份，轮换密码会<b>同时</b>波及两边。
+      </div>` : ''}
+      ${detail.components.length ? detail.components.map((c) => `
+        <div class="df-comp">
+          <div class="df-comp-h"><b>${esc(c.name)}</b>
+            ${c.onlyA.length ? `<span class="df-tag">${esc(detail.envA)} 多 ${c.onlyA.length}</span>` : ''}
+            ${c.onlyB.length ? `<span class="df-tag">${esc(detail.envB)} 多 ${c.onlyB.length}</span>` : ''}
+            ${c.changed.length ? `<span class="df-tag val">值不同 ${c.changed.length}</span>` : ''}
+            ${c.sharedSecret && c.sharedSecret.length ? `<span class="df-tag sec">共用密钥 ${c.sharedSecret.length}</span>` : ''}
+          </div>
+          ${c.onlyA.length ? `<div class="df-keys">
+            <span class="df-dir">只在 ${esc(detail.envA)}</span>
+            ${c.onlyA.map((k) => `<code>${esc(k)}</code>`).join('')}</div>` : ''}
+          ${c.onlyB.length ? `<div class="df-keys">
+            <span class="df-dir">只在 ${esc(detail.envB)}</span>
+            ${c.onlyB.map((k) => `<code>${esc(k)}</code>`).join('')}</div>` : ''}
