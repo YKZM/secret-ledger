@@ -1298,3 +1298,103 @@ function viewDoctor() {
             <div class="doc-main">
               <div class="doc-title">
                 ${esc(i.title)}
+                <span class="doc-kind">${esc(KIND[i.kind] || i.kind)}</span>
+              </div>
+              <div class="doc-detail">${esc(i.detail)}</div>
+              ${(i.where || []).length ? `<div class="doc-where">
+                ${i.where.map((w) => `<button class="doc-chip" data-act="doc-go"
+                  data-slug="${esc(w.slug)}" data-env="${esc(w.env)}">
+                  ${esc(w.name)}<span class="muted">/${esc(w.env)}</span>${w.key ? `·${esc(w.key)}` : ''}
+                </button>`).join('')}
+              </div>` : ''}
+            </div>
+          </div>`).join('')}
+      </div>`;
+  }).join('');
+
+  return `
+    <div class="page-head">
+      <h1 class="page-title">体检</h1>
+      <span class="page-sub">整个仓库有什么不对劲的</span>
+      <button class="btn" style="margin-left:auto" data-act="doctor-reload">${IC["refresh-cw"]} 重新体检</button>
+    </div>
+    <div class="ov-stats">
+      <div class="ov-stat${s.high ? ' danger' : ''}"><b>${s.high}</b><span>要处理</span></div>
+      <div class="ov-stat${s.mid ? ' warn' : ''}"><b>${s.mid}</b><span>要留意</span></div>
+      <div class="ov-stat"><b>${s.low}</b><span>顺手看看</span></div>
+    </div>
+    ${groups || `<div class="card card-pad"><div class="empty">
+      <b>一切正常</b>
+      没有悬空引用、没有复用密码、没有没记全的环境，也没有漂移。
+    </div></div>`}`;
+}
+
+async function loadDoctor() {
+  try {
+    state.doctor = await api('GET', '/api/doctor');
+  } catch (e) {
+    state.doctor = { issues: [], summary: {} };
+    toast(e.message, 'err');
+  }
+  if (state.view === 'doctor') render();
+}
+
+// ---------------------------------------------------------------- 视图：凭据台账
+
+const SCHEMES = ['', 'redis', 'mysql', 'postgres', 'mongodb', 'kafka', 'elasticsearch',
+  'rabbitmq', 'nginx', 'http', 'https', 'amqp', 'ftp', 'ssh'];
+
+function viewCredentials() {
+  const c = state.creds;
+  const q = c.q.trim().toLowerCase();
+  const items = c.items.filter((it) => {
+    if (!q) return true;
+    return [it.name, it.env, it.label, it.scheme, it.host.value, it.user.value, it.notes]
+      .filter(Boolean).join(' ').toLowerCase().includes(q);
+  });
+
+  const rows = items.map((it) => {
+    const addr = it.host.value
+      ? `${it.host.value}${it.port.value ? `:${it.port.value}` : ''}`
+      : '<span class="muted">—</span>';
+    const pwdCell = it.password.isSecret
+      ? `<span class="mono">${esc((state.creds.revealed || {})[`${it.slug}::${it.env}::${it.label}`]
+        || it.password.masked || '••••••••')}</span>`
+      : (it.password.value ? `<span class="mono">${esc(it.password.value)}</span>` : '<span class="muted">—</span>');
+    const missing = it.host.missing ? ' <span class="badge danger" title="变量不在 env 里了">缺变量</span>' : '';
+    return `<tr>
+      <td class="c-name">${esc(it.name)}</td>
+      <td>${esc(it.env)}</td>
+      <td>${esc(it.label)}</td>
+      <td class="mono">${addr}${missing}</td>
+      <td class="mono">${it.user.value ? esc(it.user.value) : '<span class="muted">—</span>'}</td>
+      <td>${pwdCell}</td>
+      <td class="a">
+        <button class="act" data-act="cred-uri" data-slug="${esc(it.slug)}" data-env="${esc(it.env)}"
+          data-label="${esc(it.label)}" title="复制连接串">${IC.copy}</button>
+        ${it.password.isSecret ? `<button class="act" data-act="cred-reveal" data-slug="${esc(it.slug)}"
+          data-env="${esc(it.env)}" data-label="${esc(it.label)}" title="显示密码">${IC.eye}</button>` : ''}
+        <button class="act" data-act="cred-edit" data-slug="${esc(it.slug)}" data-env="${esc(it.env)}"
+          data-label="${esc(it.label)}" title="编辑">${IC.pencil}</button>
+        <button class="act danger" data-act="cred-del" data-slug="${esc(it.slug)}" data-env="${esc(it.env)}"
+          data-label="${esc(it.label)}" title="删除">${IC["trash-2"]}</button>
+      </td>
+    </tr>`;
+  }).join('');
+
+  const groups = c.groups;
+  const reuseBlock = groups.length ? `
+    <div class="section-title">密码复用 <span class="muted" style="font-weight:400">${groups.length} 组</span></div>
+    <div class="card card-pad">
+      ${groups.map((g) => `<div class="reuse-row">
+        <span class="mono reuse-fp">${esc(g.fingerprint)}</span>
+        <span>同一个密码用在 <b>${g.count}</b> 个地方</span>
+        <span class="muted">${g.refs.map((r) => `<span class="mono">${esc(r)}</span>`).join(' · ')}</span>
+        <span class="muted">${g.places.map((p) => esc(`${p.name}/${p.env}`)).join('、')}</span>
+      </div>`).join('')}
+      <div class="muted" style="font-size:11.5px;margin-top:8px">
+        复用不一定是错，但轮换密码时这些地方要一起改。</div>
+    </div>` : '';
+
+  // 密钥清单：名字 + 掩码 + 用在哪几处。改名也在这里做。
+  const secretRows = (c.secrets || []).map((s) => {
