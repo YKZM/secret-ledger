@@ -1198,3 +1198,103 @@ function viewDrift() {
           ${c.onlyB.length ? `<div class="df-keys">
             <span class="df-dir">只在 ${esc(detail.envB)}</span>
             ${c.onlyB.map((k) => `<code>${esc(k)}</code>`).join('')}</div>` : ''}
+          ${c.changed.length ? `<div class="df-keys">
+            <span class="df-dir">值不同</span>
+            ${c.changed.map((k) => `<code>${esc(k)}</code>`).join('')}</div>` : ''}
+          ${c.sharedSecret && c.sharedSecret.length ? `<div class="df-keys">
+            <span class="df-dir">共用密钥</span>
+            ${c.sharedSecret.map((k) => `<code>${esc(k)}</code>`).join('')}</div>` : ''}
+        </div>`).join('') : '<div class="empty">这两个环境一模一样</div>'}
+    </div>` : '';
+
+  return `
+    <div class="page-head">
+      <h1 class="page-title">落差</h1>
+      <span class="page-sub">环境两两之间的差距 —— 不只跟基线比</span>
+    </div>
+    <div class="ov-stats">
+      <div class="ov-stat"><b>${s.envs}</b><span>个环境</span></div>
+      <div class="ov-stat"><b>${s.pairs}</b><span>对组合</span></div>
+      <div class="ov-stat${s.drifted ? ' warn' : ''}"><b>${s.drifted}</b><span>对有落差</span></div>
+      ${s.worst ? `<div class="ov-stat"><b>${s.worst.drop}</b><span>最大落差</span></div>` : ''}
+    </div>
+    ${d.baselineEnv && vsBase ? `
+      <div class="section-title">跟基线 <code>${esc(d.baselineEnv)}</code> 比
+        <span class="muted" style="font-weight:400">这是最常问的那个</span></div>
+      <div class="card card-pad"><div class="df-list">${vsBase}</div></div>` : ''}
+    <div class="section-title">两两落差
+      <span class="muted" style="font-weight:400">从大到小</span></div>
+    <div class="card card-pad">
+      <div class="df-list">${ranked}</div>
+      <div class="muted" style="font-size:11.5px;margin-top:10px">
+        「键不一样」= 一边有、一边没有 —— 值得管。
+        「值不同」= 都有，只是值不一样 —— 通常正常（dev 就该连 127.0.0.1）。
+      </div>
+    </div>
+    ${detailBlock}`;
+}
+
+/** 载入落差矩阵。 */
+async function loadDrift() {
+  try {
+    state.drift = await api('GET', '/api/drift');
+  } catch (e) { toast(e.message, 'err'); }
+  if (state.view === 'drift') render();
+}
+
+/** 点开一对环境的落差明细。 */
+async function openDriftPair(a, b) {
+  state.driftPair = `${a}|${b}`;
+  state.driftDetail = null;
+  render();
+  try {
+    const q = new URLSearchParams({ a, b });
+    state.driftDetail = await api('GET', `/api/drift/diff?${q}`);
+  } catch (e) { toast(e.message, 'err'); }
+  render();
+}
+
+// ---------------------------------------------------------------- 视图：体检
+
+/**
+ * 体检报告：把散在各处的问题收到一张纸上。
+ *
+ * 为什么要单独一页：
+ *   悬空引用在「检查」命令里，密码复用在凭据页，缺口在覆盖矩阵，漂移在总览徽章上 ——
+ *   你得先知道该去哪儿找，才找得到。现在一页看完。
+ *
+ * 每条问题都能点一下直接跳到该修的地方 —— 不做「只读报告」那种没用的事。
+ */
+function viewDoctor() {
+  const d = state.doctor;
+  if (!d) return '<div class="empty">正在体检…</div>';
+  // 注意：**空对象是真值**，所以 `d.summary || {...}` 的兜底永远不生效。
+  // 加载失败时 summary 是 {}，数字会渲染成 undefined。
+  const s = {
+    high: d.summary?.high || 0,
+    mid: d.summary?.mid || 0,
+    low: d.summary?.low || 0,
+    total: d.summary?.total || 0,
+  };
+
+  const KIND = {
+    dangling: '悬空引用', orphan: '孤儿密钥', reuse: '密码复用',
+    gap: '没记全', drift: '漂移', empty: '空环境',
+  };
+
+  const groups = [
+    { key: 'high', label: '要处理', hint: '这些会让连接直接失败' },
+    { key: 'mid', label: '要留意', hint: '不马上出事，但迟早要收拾' },
+    { key: 'low', label: '顺手看看', hint: '整理一下会更清楚' },
+  ].map((g) => {
+    const list = d.issues.filter((i) => i.severity === g.key);
+    if (!list.length) return '';
+    return `<div class="section-title">${g.label}
+      <span class="muted" style="font-weight:400">${list.length} 个 · ${g.hint}</span></div>
+      <div class="card card-pad doc-group">
+        ${list.map((i) => `
+          <div class="doc-row ${i.severity}">
+            <span class="doc-dot"></span>
+            <div class="doc-main">
+              <div class="doc-title">
+                ${esc(i.title)}
