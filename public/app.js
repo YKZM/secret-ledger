@@ -1498,3 +1498,103 @@ function viewSecretImpact() {
   };
 
   return `
+    <div class="section-title">密钥影响面
+      <span class="muted" style="font-weight:400">改密码之前先看一眼这些</span></div>
+    <div class="card card-pad">
+      ${stale.map((s) => block(s, 'old')).join('')}
+      ${frag.map((s) => block(s, 'now')).join('')}
+    </div>`;
+}
+
+/**
+ * 密钥世系 —— 一个密钥名的家谱。
+ *
+ * 改名是跨文件的手术，做完之后很容易忘掉「这个新名字是从哪个旧名字来的」。
+ * 这里把那条链摆出来，顺带指出**哪些旧名字还悬着**（还有人引用，但名字已经被改走了）。
+ */
+function viewLineage() {
+  const d = state.lineage;
+  if (!d) return '';
+  const list = d.lineages || [];
+  if (!list.length) {
+    return `<div class="section-title">密钥世系</div>
+      <div class="card card-pad"><div class="muted">
+        还没有改名记录 —— 密钥世系是改名的历史，没有改名就没有世系。
+      </div></div>`;
+  }
+
+  const rows = list.map((l) => {
+    const chain = [];
+    for (const a of l.ancestors) chain.push(a.name);
+    chain.push(l.name);
+    for (const d2 of l.descendants) chain.push(d2.name);
+    const chainHtml = chain.map((n, i) =>
+      `${i ? '<span class="lg-arrow">→</span>' : ''}<span class="lg-name${n === l.name ? ' self' : ''}">${esc(n)}</span>`
+    ).join('');
+    const places = l.current.places || [];
+    return `<div class="lg-row${l.dangling ? ' warn' : ''}">
+      <div class="lg-chain">${chainHtml}</div>
+      <div class="lg-meta">
+        ${l.dangling
+          ? '<span class="badge danger">旧名还悬着</span>'
+          : l.alive
+            ? '<span class="badge ok">在用</span>'
+            : '<span class="badge">已不用</span>'}
+        <span class="muted">${
+          places.length
+            ? places.map((p) => esc(`${p.name}/${p.env}`)).join('、')
+            : '没有地方引用它'}</span>
+        ${l.history.last ? `<span class="muted">最后出现在 ${
+          esc(String(l.history.last.at || '').slice(0, 10))}</span>` : ''}
+      </div>
+    </div>`;
+  }).join('');
+
+  const dangling = d.summary?.dangling || 0;
+  return `
+    <div class="section-title">密钥世系
+      <span class="muted" style="font-weight:400">${d.summary?.withLineage || 0} 个名字改过名</span></div>
+    <div class="card card-pad">
+      ${rows}
+      ${dangling ? `<div class="tp-warn" style="margin:12px 0 0">
+        <div class="tp-warn-h">⚠ ${dangling} 个旧名字还被人引用着</div>
+        <div class="muted" style="font-size:12px">改名的时候漏了地方 —— 那些引用指向一个已经不存在的名字。</div>
+      </div>` : ''}
+    </div>`;
+}
+
+async function loadCredentials() {
+  try {
+    const [c, r, s, ln, im] = await Promise.all([
+      api('GET', '/api/credentials'),
+      api('GET', '/api/secrets/reuse'),
+      api('GET', '/api/secrets'),
+      api('GET', '/api/lineage'),
+      api('GET', '/api/secret-impact'),
+    ]);
+    state.creds.items = c.items;
+    state.creds.groups = r.groups;
+    state.creds.secrets = s.items || [];
+    state.lineage = ln;
+    state.impact = im;
+    state.creds.loaded = true;
+    if (state.view === 'credentials') render();
+  } catch (e) { toast(e.message, 'err'); }
+}
+
+/** 录入 / 编辑一条连接。 */
+async function openEntryForm(slug, env, label) {
+  const rows = state.creds.items;
+  const comps = (state.comps || []).map((c) => [c.slug, c.name]);
+  for (const r of state.rows) if (!comps.some((c) => c[0] === r.slug)) comps.push([r.slug, r.name]);
+  const envs = [...new Set(state.rows.map((r) => r.env))];
+  if (!envs.length) envs.push('prod');
+  const cur = label ? rows.find((r) => r.slug === slug && r.env === env && r.label === label) : null;
+  const s = slug || (state.rows[0] && state.rows[0].slug) || (comps[0] && comps[0][0]) || '';
+  const e = env || (state.rows.find((r) => r.slug === s) || {}).env || envs[0];
+
+  // 从 .env 导入来的变量名往往不是标准命名 —— 打开表单时按名字猜一下，
+  // 让你看到「这条连接其实用的是哪个变量」
+  let envVars = [];
+  try {
+    const d = await api('GET', `/api/components/${encodeURIComponent(s)}/envs/${encodeURIComponent(e)}`);
