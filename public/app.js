@@ -1398,3 +1398,103 @@ function viewCredentials() {
 
   // 密钥清单：名字 + 掩码 + 用在哪几处。改名也在这里做。
   const secretRows = (c.secrets || []).map((s) => {
+    const renaming = c.renaming && c.renaming.from === s.key;
+    const places = s.places || [];
+    return `<div class="sec-row${renaming ? ' editing' : ''}">
+      <span class="mono sec-key">${esc(s.key)}</span>
+      <span class="mono sec-mask">${esc(s.masked || '••••••••')}</span>
+      <span class="muted sec-used">${
+        places.length
+          ? `用在 ${places.length} 处：${places.map((p) => esc(`${p.name}/${p.env}·${p.key}`)).join('、')}`
+          : '<b>没有任何地方引用它</b>'}</span>
+      ${renaming ? `
+        <input class="cell" id="sec-rename-input" value="${esc(c.renaming.to || '')}"
+          placeholder="新名字" style="width:200px">
+        <button class="btn sm primary" data-act="sec-rename-ok">改名</button>
+        <button class="btn sm" data-act="sec-rename-cancel">取消</button>`
+        : `<button class="btn sm" data-act="sec-rename" data-key="${esc(s.key)}">改名</button>`}
+    </div>`;
+  }).join('');
+
+  const secretBlock = `
+    <div class="section-title">密钥 <span class="muted" style="font-weight:400">${(c.secrets || []).length} 个 · 只显示名字，值在密钥文件里</span></div>
+    <div class="card card-pad">
+      ${secretRows || '<div class="muted">密钥文件里还没有任何条目。</div>'}
+      ${(c.secrets || []).length ? `<div class="muted" style="font-size:11.5px;margin-top:10px">
+        改名会把**所有引用它的地方**一起改（每个环境记一版历史）。
+        密钥文件是所有环境共享的一份，所以只改名字才是「跨环境搬得动」的那种变更。</div>` : ''}
+    </div>`;
+
+  const impactBlock = state.impact ? viewSecretImpact() : '';
+  const lineageBlock = state.lineage ? viewLineage() : '';
+
+  return `
+    <div class="page-head">
+      <h1 class="page-title">凭据</h1>
+      <span class="page-sub">所有中间件的地址、账号、密码</span>
+      <span style="margin-left:auto;display:flex;gap:8px">
+        <button class="btn" data-act="comp-new">${IC.plus} 新建组件</button>
+        <button class="btn primary" data-act="cred-new">${IC.plus} 记录一条连接</button>
+      </span>
+    </div>
+    <div class="toolbar">
+      <input type="search" id="cred-q" data-act="cred-q" placeholder="过滤组件 / 条目 / 地址 / 用户名"
+        value="${esc(c.q)}" style="width:280px">
+      <span class="muted" style="margin-left:auto;font-size:12px">${items.length} 条</span>
+    </div>
+    <div class="card">
+      <div class="table-wrap">
+        <table class="grid">
+          <thead><tr>
+            <th>组件</th><th>环境</th><th>条目</th><th>地址</th><th>用户</th><th>密码</th><th></th>
+          </tr></thead>
+          <tbody>${rows || `<tr><td colspan="7"><div class="empty">
+            <b>${c.items.length ? '没有符合条件的条目' : '还没有记录任何连接'}</b>
+            ${c.items.length ? '换个关键词试试' : '点右上角「记录一条连接」，把地址和账号密码填进来'}
+          </div></td></tr>`}</tbody>
+        </table>
+      </div>
+    </div>
+    ${reuseBlock}
+    ${secretBlock}
+    ${impactBlock}
+    ${lineageBlock}`;
+}
+
+/**
+ * 密钥影响面：改一个密钥，会波及哪些地方。
+ *
+ * 密钥文件是所有环境共享的一份 —— 正常引用会自动跟着变。
+ * 但**抄进连接串的密码**不会跟着变：
+ *   · 还指着**当前**密码 —— 现在能用，但脆
+ *   · 还指着**过去**的密码 —— 已经坏了（这是真正要报的）
+ */
+function viewSecretImpact() {
+  const d = state.impact;
+  if (!d) return '';
+  const list = d.secrets || [];
+  const stale = list.filter((s) => s.embeddedOld.length);
+  const frag = list.filter((s) => s.embeddedNow.length && !s.embeddedOld.length);
+
+  if (!stale.length && !frag.length) {
+    return '';
+  }
+
+  const block = (s, kind) => {
+    const places = kind === 'old' ? s.embeddedOld : s.embeddedNow;
+    const title = kind === 'old'
+      ? `⚠ 这几处还指着 <b>${esc(s.ref)}</b> 的<b>旧密码</b>`
+      : `这几处把 <b>${esc(s.ref)}</b> 的密码<b>抄进了值里</b>`;
+    const note = kind === 'old'
+      ? '密钥已经轮换过了 —— 这几处连不上，而且没有任何地方会提醒你。'
+      : '密钥文件是所有环境共享的一份，密码一改这些地方<b>不会</b>跟着变。';
+    return `<div class="si-block ${kind}">
+      <div class="si-h">${title}</div>
+      <div class="si-note">${note}</div>
+      ${places.map((p) => `<div class="si-place">
+        <b>${esc(p.name)}</b> / ${esc(p.env)} 的 <code>${esc(p.key)}</code>
+      </div>`).join('')}
+    </div>`;
+  };
+
+  return `
