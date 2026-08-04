@@ -1598,3 +1598,103 @@ async function openEntryForm(slug, env, label) {
   let envVars = [];
   try {
     const d = await api('GET', `/api/components/${encodeURIComponent(s)}/envs/${encodeURIComponent(e)}`);
+    envVars = d.vars || [];
+  } catch { /* 环境还没建好 */ }
+  const guess = (hints) => {
+    const hit = envVars.filter((v) => hints.some((h) => v.key.toUpperCase().includes(h)));
+    return hit.length === 1 ? hit[0] : null;
+  };
+  const gHost = guess(['HOST', 'ADDR', 'ADDRESS', 'ENDPOINT', 'SERVER', 'BROKER', 'URL', 'URI']);
+  const gPort = guess(['PORT']);
+  const gUser = guess(['USER', 'USERNAME', 'ACCOUNT', 'LOGIN']);
+  const gPwd = guess(['PASSWORD', 'PASSWD', 'PWD']);
+
+  state.creds.form = {
+    slug: cur ? cur.slug : s,
+    env: cur ? cur.env : e,
+    label: cur ? cur.label : (label || '默认'),
+    isNew: !cur,
+    scheme: cur ? cur.scheme : '',
+    host: cur ? (cur.host.value || '') : (gHost ? gHost.value : ''),
+    port: cur ? (cur.port.value || '') : (gPort ? gPort.value : ''),
+    user: cur ? (cur.user.value || '') : (gUser ? gUser.value : ''),
+    password: '',
+    notes: cur ? cur.notes : '',
+    secret: true,
+    guessed: !cur ? {
+      host: gHost ? gHost.key : '',
+      port: gPort ? gPort.key : '',
+      user: gUser ? gUser.key : '',
+      password: gPwd ? gPwd.key : '',
+    } : {},
+  };
+
+  openModal(`
+    <div class="modal-head"><h3>${cur ? '编辑连接条目' : '记录一条连接'}</h3></div>
+    <div class="modal-body">
+      <div class="form-grid">
+        <label>组件
+          <select data-act="ef-comp">
+            ${comps.map(([sl, nm]) => `<option value="${esc(sl)}" ${sl === state.creds.form.slug ? 'selected' : ''}>
+              ${esc(nm)}</option>`).join('')}
+          </select>
+        </label>
+        <label>环境
+          <select data-act="ef-env">
+            ${envs.map((en) => `<option value="${esc(en)}" ${en === state.creds.form.env ? 'selected' : ''}>
+              ${esc(en)}</option>`).join('')}
+          </select>
+        </label>
+        <label>条目名
+          <input type="text" data-act="ef-label" value="${esc(state.creds.form.label)}" placeholder="默认 / root / 只读">
+        </label>
+        <label>协议
+          <select data-act="ef-scheme">
+            ${SCHEMES.map((sc) => `<option value="${esc(sc)}" ${sc === state.creds.form.scheme ? 'selected' : ''}>
+              ${esc(sc || '（不限）')}</option>`).join('')}
+          </select>
+        </label>
+        <label>地址
+          <input type="text" data-act="ef-host" value="${esc(state.creds.form.host)}" placeholder="10.0.3.11 或 redis.example.com">
+        </label>
+        <label>端口
+          <input type="text" data-act="ef-port" value="${esc(state.creds.form.port)}" placeholder="6379">
+        </label>
+        <label>用户名
+          <input type="text" data-act="ef-user" value="${esc(state.creds.form.user)}" placeholder="app">
+        </label>
+        <label>密码
+          <input type="password" data-act="ef-password" value="" placeholder="${cur ? '留空表示不改' : '密码'}">
+        </label>
+        <label class="full">备注
+          <input type="text" data-act="ef-notes" value="${esc(state.creds.form.notes)}" placeholder="主缓存 / 只读账号">
+        </label>
+      </div>
+      <label class="switch-row ${state.creds.form.secret ? 'on' : ''}" style="margin-top:4px">
+        <input type="checkbox" data-act="ef-secret" ${state.creds.form.secret ? 'checked' : ''}>
+        <span><b>密码存到密钥文件</b><br><span class="d">环境变量里只留 <span class="mono">@secret:KEY</span> 引用</span></span>
+      </label>
+      <div class="inline-note" style="margin-top:10px" id="ef-preview"></div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn" data-act="modal-close">取消</button>
+      <button class="btn primary" data-act="ef-save">保存</button>
+    </div>`);
+  updateEntryPreview();
+}
+
+/** 预览这次保存会写入哪些环境变量。 */
+function updateEntryPreview() {
+  const f = state.creds.form;
+  const box = $('#ef-preview');
+  if (!f || !box) return;
+  const compName = (state.rows.find((r) => r.slug === f.slug) || {}).name
+    || (state.comps || []).find((c) => c.slug === f.slug)?.name || f.slug;
+  const base = String(compName).replace(/[^A-Za-z0-9]/g, '').toUpperCase() || 'CONN';
+  const suffix = String(f.label || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+  const prefix = suffix ? `${base}_${suffix}` : base;
+  const g = f.guessed || {};
+  const nameOf = (role, sfx) => g[role] || `${prefix}_${sfx}`;
+  const lines = [];
+  if (f.host) lines.push(`${nameOf('host', 'HOST')}=${f.host}`);
+  if (f.port) lines.push(`${nameOf('port', 'PORT')}=${f.port}`);
