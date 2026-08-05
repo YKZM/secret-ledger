@@ -1698,3 +1698,103 @@ function updateEntryPreview() {
   const lines = [];
   if (f.host) lines.push(`${nameOf('host', 'HOST')}=${f.host}`);
   if (f.port) lines.push(`${nameOf('port', 'PORT')}=${f.port}`);
+  if (f.user) lines.push(`${nameOf('user', 'USER')}=${f.user}`);
+  if (f.password) lines.push(`${nameOf('password', 'PASSWORD')}=${f.secret ? `@secret:${nameOf('password', 'PASSWORD')}` : '（明文）'}`);
+  const reused = Object.values(g).filter(Boolean);
+  box.innerHTML = (reused.length
+    ? `已识别现有变量：<span class="mono">${reused.map(esc).join('、')}</span>（直接复用，不新建）<br>`
+    : '') + (lines.length
+    ? `将写入 <b>${esc(f.env)}</b> 的环境变量：<br><span class="mono">${lines.map(esc).join('<br>')}</span>`
+    : '填地址、端口、用户或密码中的任意一项即可。');
+}
+
+async function saveEntry() {
+  const f = state.creds.form;
+  if (!f) return;
+  const body = {
+    label: f.label,
+    scheme: f.scheme,
+    host: f.host,
+    port: f.port,
+    user: f.user,
+    notes: f.notes,
+  };
+  if (f.password) {
+    body.password = f.password;
+    if (!f.secret) body.plainPassword = true;
+  }
+  try {
+    await api('POST',
+      `/api/components/${encodeURIComponent(f.slug)}/envs/${encodeURIComponent(f.env)}/entries`, body);
+    closeModal();
+    state.creds.form = null;
+    await loadCredentials();
+    await loadComponents();
+    toast('已保存', 'ok');
+  } catch (e) { toast(e.message, 'err'); }
+}
+
+// ---------------------------------------------------------------- 视图：生命线
+
+/**
+ * 生命线：把**一个变量**摊成一条线。
+ *
+ * 组件视图回答「redis 的 dev 长什么样」，
+ * 但用户真正卡住的时候，问的其实是**变量**：
+ *
+ *   「REDIS_PASSWORD 是什么时候第一次出现的？」
+ *   「这个变量只在 prod 有 —— 什么时候加的？」
+ *   「同名变量在几个中间件里，值是不是其实不一样？」
+ *
+ * 所以这一页给两个正交的视角：
+ *   · 并排 —— 现在长什么样（谁有、谁没有、谁的值不一样）
+ *   · 生命线 —— 怎么变的（出生 / 变化 / 消失）
+ *
+ * 密钥只显示引用名。「两个实例的密码是不是同一个」在**服务端**比完，
+ * 只回一个分组号 —— 既不漏信息，也不外泄明文。
+ */
+const LF_OPS = {
+  add:    { glyph: '+', text: '出现了' },
+  set:    { glyph: '~', text: '值变了' },
+  rotate: { glyph: '⟳', text: '密码轮换了' },
+  del:    { glyph: '−', text: '被删了' },
+};
+
+function lfOp(e) { return LF_OPS[e.op] || LF_OPS.set; }
+
+function viewLifeline() {
+  const lf = state.lf;
+  const modes = `
+    <div class="lf-modes">
+      <button class="chip${lf.mode === 'one' ? ' on' : ''}" data-act="lf-mode" data-mode="one">${IC["git-branch"]} 一个变量</button>
+      <button class="chip${lf.mode === 'matrix' ? ' on' : ''}" data-act="lf-mode" data-mode="matrix">${IC["layout-grid"]} 所有变量</button>
+    </div>`;
+  const head = `
+    <div class="page-head">
+      <h1 class="page-title">变量</h1>
+      <span class="page-sub">${lf.mode === 'one'
+        ? '一个变量的一生 —— 什么时候冒出来的、改过几次、在哪些环境'
+        : '所有变量 × 所有环境 —— 谁在哪儿有，谁漏了'}</span>
+      <span style="margin-left:auto">${modes}</span>
+    </div>`;
+  if (lf.mode === 'matrix') return head + viewVarMatrix();
+  return head + viewLifelineOne();
+}
+
+/** 变量矩阵：行是变量，列是环境。 */
+function viewVarMatrix() {
+  const m = state.vm;
+  if (!m) return '<div class="card card-pad"><div class="empty">正在算变量矩阵…</div></div>';
+  const s = {
+    vars: m.summary?.vars || 0,
+    components: m.summary?.components || 0,
+    envs: m.summary?.envs || 0,
+    withGaps: m.summary?.withGaps || 0,
+    onlyOneEnv: m.summary?.onlyOneEnv || 0,
+    everywhere: m.summary?.everywhere || 0,
+    secrets: m.summary?.secrets || 0,
+  };
+  const f = state.vmFilter;
+  const rows = m.rows.filter((r) => {
+    if (f === 'gap') return r.gaps > 0;
+    // 「只在一个环境」= 只在 1 个环境出现过。
