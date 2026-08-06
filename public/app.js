@@ -1798,3 +1798,103 @@ function viewVarMatrix() {
   const rows = m.rows.filter((r) => {
     if (f === 'gap') return r.gaps > 0;
     // 「只在一个环境」= 只在 1 个环境出现过。
+    // **不管有没有缺口都算** —— REDIS_TIMEOUT 只在 dev 有、prod/test 都缺，
+    // 它既是缺口，也是「只在一个环境」。两个视角都得能筛出来。
+    if (f === 'one') return r.envs === 1;
+    if (f === 'covered') return r.gaps === 0 && r.envs === m.envs.length;
+    if (f === 'secret') return r.secret;
+    return true;
+  });
+
+  const filters = [
+    ['all', `全部 ${s.vars}`],
+    ['gap', `有缺口 ${s.withGaps}`],
+    ['one', `只在一个环境 ${s.onlyOneEnv}`],
+    ['covered', `全都覆盖 ${s.everywhere}`],
+    ['secret', `含密钥 ${s.secrets}`],
+  ].map(([k, label]) => `<button class="chip${f === k ? ' on' : ''}"
+    data-act="vm-filter" data-filter="${k}">${f === k ? '✓ ' : ''}${esc(label)}</button>`).join('');
+
+  const body = rows.map((r) => {
+    const cells = m.envs.map((e) => {
+      const c = r.cells[e] || { relevant: 0, present: 0, items: [], missing: [] };
+      const cls = c.relevant === 0 ? 'none'
+        : c.missing.length ? 'gap'
+          : c.present ? 'full' : 'empty';
+      const items = c.items.map((it) => `<span class="vm-item" data-act="lf-open"
+        data-slug="${esc(it.slug)}" data-env="${esc(it.env)}"
+        title="${esc(it.name)} / ${esc(e)}${it.isSecret ? ` · 密钥 ${esc(it.secretRef)}` : ''}">${esc(it.name)}</span>`).join('');
+      // 归属组件里有这个环境、却缺这个变量的 —— 那才是真缺口
+      const miss = c.missing.map((it) => `<span class="vm-gap" data-act="lf-open"
+        data-slug="${esc(it.slug)}" data-env="${esc(e)}"
+        title="${esc(it.name)} 有 ${esc(e)} 环境，但缺这个变量">${esc(it.name)} 缺</span>`).join('');
+      return `<td class="vm-cell ${cls}">${items}${miss}${
+        !items && !miss ? '<span class="vm-none">—</span>' : ''}</td>`;
+    }).join('');
+    const pct = r.denom ? Math.round((r.instances / r.denom) * 100) : 0;
+    return `<tr${r.gaps ? ' class="has-gap"' : ''}>
+      <th class="vm-rowhead">
+        <button class="vm-key" data-act="vm-open-lf" data-key="${esc(r.key)}"
+          title="看这个变量的生命线">${esc(r.key)}</button>
+        ${r.secret ? `<span class="vm-sec" title="含密钥引用">${KEYICON}</span>` : ''}
+        ${r.gaps ? `<span class="vm-gapflag" title="有 ${r.gaps} 处缺失">缺 ${r.gaps}</span>` : ''}
+      </th>
+      ${cells}
+      <td class="vm-cov">
+        <span class="vm-bar${r.gaps ? ' warn' : ''}"><i style="width:${pct}%"></i></span>
+        <span class="muted">${r.instances}/${r.denom}</span>
+      </td>
+    </tr>`;
+  }).join('');
+
+  return `
+    <div class="ov-stats">
+      <div class="ov-stat"><b>${s.vars}</b><span>个变量</span></div>
+      <div class="ov-stat"><b>${s.components}</b><span>个组件</span></div>
+      <div class="ov-stat"><b>${s.envs}</b><span>个环境</span></div>
+      <div class="ov-stat${s.withGaps ? ' warn' : ''}"><b>${s.withGaps}</b><span>有缺口</span></div>
+      <div class="ov-stat${s.onlyOneEnv ? ' warn' : ''}"><b>${s.onlyOneEnv}</b><span>只在一个环境</span></div>
+      <div class="ov-stat"><b>${s.secrets}</b><span>含密钥</span></div>
+    </div>
+    <div class="toolbar">
+      ${filters}
+      <span class="muted" style="margin-left:auto;font-size:12px">${rows.length} 行</span>
+    </div>
+    <div class="card">
+      <div class="table-wrap">
+        <table class="vm-grid">
+          <thead><tr>
+            <th class="vm-rowhead">变量</th>
+            ${m.envs.map((e) => {
+              const n = m.components.filter((c) => c.envs.includes(e)).length;
+              return `<th class="vm-colhead">${esc(e)}<span class="vm-colcount">${n} 个组件</span></th>`;
+            }).join('')}
+            <th class="vm-covhead">覆盖</th>
+          </tr></thead>
+          <tbody>${body || `<tr><td colspan="${m.envs.length + 2}"><div class="empty">
+            没有符合条件的变量</div></td></tr>`}</tbody>
+        </table>
+      </div>
+      <div class="mx-legend">
+        <span><i class="vm-full"></i>都有</span>
+        <span><i class="vm-gapc"></i>缺（归属组件里有这个环境，却没这个变量）</span>
+        <span><i class="vm-empty"></i>不归它管（这个环境里没这个变量该有的组件）</span>
+        <span style="margin-left:auto">点变量名看它的生命线 · 点组件名打开那个实例</span>
+      </div>
+    </div>`;
+}
+
+async function loadVarMatrix() {
+  try {
+    state.vm = await api('GET', '/api/varmatrix');
+  } catch (e) {
+    state.vm = null;
+    toast(e.message, 'err');
+  }
+  if (state.view === 'lifeline') render();
+}
+
+function viewLifelineOne() {
+  const lf = state.lf;
+  const d = lf.data;
+
