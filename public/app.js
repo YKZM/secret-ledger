@@ -1998,3 +1998,103 @@ function viewLifelineOne() {
           <span class="lf-lane-comp">${esc(l.name)}</span>
           <span class="lf-lane-env">${esc(l.env)}</span>
           ${l.present ? '' : '<span class="lf-flag">没有</span>'}
+        </div>
+        <div class="lf-track"><div class="lf-line"></div>${nodes}</div>
+        <div class="lf-lane-meta">${changes ? `改过 ${changes} 次` : '没改过'}${
+          l.truncated ? ` · 只看了最近 ${l.scanned} 版` : ''}</div>
+        ${detail}
+      </div>`;
+    }).join('');
+
+  const evRows = d.events.map((e) => {
+    const op = lfOp(e);
+    return `<div class="lf-ev" data-act="lf-open" data-slug="${esc(e.slug)}" data-env="${esc(e.env)}">
+      <span class="lf-ev-time">${esc(fmtTime(e.at))}</span>
+      <span class="lf-ev-op op-${e.op}">${op.glyph}</span>
+      <span class="lf-ev-what"><b>${esc(e.name)}</b>/${esc(e.env)}</span>
+      <span class="lf-ev-note">${esc(op.text)}${e.rotated ? '（引用名没变，真实值变了）' : ''}</span>
+      <span class="lf-ev-sum muted">${esc(e.summary || '')}</span>
+    </div>`;
+  }).join('');
+
+  return `${head}${picker}
+    <div class="lf-strip">
+      <div class="lf-metric"><b>${s.present}</b><span>个实例有它</span></div>
+      ${s.absent ? `<div class="lf-metric warn"><b>${s.absent}</b><span>个实例没有</span></div>` : ''}
+      <div class="lf-metric"><b>${s.components}</b><span>个组件</span></div>
+      <div class="lf-metric"><b>${s.changes}</b><span>次改动</span></div>
+      ${s.rotations ? `<div class="lf-metric warn"><b>${s.rotations}</b><span>次密码轮换</span></div>` : ''}
+      <div class="lf-metric"><b>${s.groups}</b><span title="几个实例里，这个变量现在有几个不同的值。跨环境不同是正常的。">种值</span></div>
+      <div class="lf-metric"><b>${s.firstAt ? fmtTime(s.firstAt) : '—'}</b><span>第一次出现</span></div>
+    </div>
+    ${alert}
+    <div class="lf-sec-head"><span class="lf-sec-t">现在长这样</span>
+      <span class="muted">同一个变量在各个实例里的当前值 · 点一块打开那个实例</span></div>
+    <div class="lf-now">${nowCells}</div>
+    <div class="lf-sec-head"><span class="lf-sec-t">它是怎么变的</span>
+      <span class="muted">每个实例一条生命线 · 点节点看细节</span>
+      <button class="chip${lf.onlyChanged ? ' on' : ''}" data-act="lf-only-changed">${
+        lf.onlyChanged ? '✓ ' : ''}只看有改动的</button>
+    </div>
+    <div class="lf-lanes">${lanes || '<div class="empty">没有可显示的实例</div>'}</div>
+    <div class="lf-sec-head"><span class="lf-sec-t">事件流</span>
+      <span class="muted">${d.events.length} 条 · 新的在上</span></div>
+    <div class="lf-events">${evRows || '<div class="empty">这个变量还没有变更记录</div>'}</div>`;
+}
+
+/** 展开一个节点：这一版到底把这个变量怎么了。 */
+function lfNodeDetail(e, key) {
+  const val = (v, ref) => {
+    if (v !== null && v !== undefined) return `<span class="mono">${esc(v)}</span>`;
+    if (ref) return `<span class="mono lf-secret">${KEYICON} ${esc(ref)}</span>`;
+    return '<span class="muted">（没有）</span>';
+  };
+  const op = lfOp(e);
+  return `<div class="lf-nd">
+    <div class="lf-nd-head">
+      <span class="mono lf-nd-ver">${esc(e.version || '当前')}</span>
+      <span class="lf-nd-time">${esc(e.at ? fmtTime(e.at) : '当前工作副本 · 还没进历史')}</span>
+      <span class="lf-nd-sum muted">${esc(e.summary || '')}</span>
+      <button class="act" data-act="lf-open" data-slug="${esc(e.slug || '')}"
+        data-env="${esc(e.env || '')}" title="打开这个实例">→</button>
+    </div>
+    <div class="lf-nd-row">
+      <span class="lf-nd-op op-${e.op}">${op.glyph}</span>
+      <span class="mono lf-nd-k">${esc(key)}</span>
+      ${val(e.from, e.fromRef)}
+      <span class="lf-nd-arrow">→</span>
+      ${val(e.to, e.toRef)}
+      ${e.rotated ? '<span class="badge warn">真实值也变了</span>' : ''}
+    </div>
+  </div>`;
+}
+
+/** 变量名的下拉清单。 */
+function renderLfMenu() {
+  const menu = $('#lf-menu');
+  if (!menu) return;
+  if (!state.lf.menuOpen) { menu.hidden = true; return; }
+  const q = state.lf.q.trim().toLowerCase();
+  const hits = state.lf.keys
+    .filter((k) => !q || k.key.toLowerCase().includes(q))
+    .slice(0, 40);
+  menu.hidden = false;
+  menu.innerHTML = hits.length ? hits.map((k) => `
+    <button class="lf-menu-item${k.key === state.lf.key ? ' cur' : ''}"
+      data-act="lf-pick" data-key="${esc(k.key)}">
+      <span class="mono">${esc(k.key)}</span>
+      <span class="muted">${k.gone ? '已删除' : `${k.instances} 个实例`}${k.secret ? ' · 密钥' : ''}</span>
+    </button>`).join('')
+    : '<div class="lf-menu-empty muted">没有叫这个的变量</div>';
+}
+
+/** 打开某个变量的生命线。 */
+async function openLifeline(key) {
+  state.lf.key = key;
+  state.lf.q = key;
+  state.lf.node = null;
+  state.lf.menuOpen = false;
+  state.lf.mode = 'one';
+  state.view = 'lifeline';
+  render();
+  try {
