@@ -1898,3 +1898,103 @@ function viewLifelineOne() {
   const lf = state.lf;
   const d = lf.data;
 
+  const picker = `
+    <div class="lf-pick">
+      <span class="lf-ico">${IC["git-branch"]}</span>
+      <input id="lf-q" class="lf-input" data-act="lf-q" autocomplete="off" spellcheck="false"
+        placeholder="变量名，例如 REDIS_PASSWORD" value="${esc(lf.q)}">
+      ${lf.key ? '<button class="icon-btn" data-act="lf-clear" title="换一个变量">' + IC.x + '</button>' : ''}
+      <div class="lf-menu" id="lf-menu" hidden></div>
+    </div>`;
+
+  const head = '';
+
+  if (!lf.key) {
+    const quick = lf.keys.slice(0, 36).map((k) => `
+      <button class="chip" data-act="lf-pick" data-key="${esc(k.key)}"
+        title="${k.gone ? '现在已经删掉了 —— 历史里还查得到'
+          : `${k.instances} 个实例引用它${k.secret ? ' · 含密钥' : ''}`}">
+        <span class="mono">${esc(k.key)}</span>
+        <span class="muted">${k.gone ? '已删' : k.instances}</span>
+      </button>`).join('');
+    return `${head}${picker}
+      <div class="card card-pad">
+        <div class="lf-blank">
+          <b>${lf.loading ? '正在找变量…' : '先挑一个变量'}</b>
+          <div class="muted">在上面输入变量名，或者点一个现成的。</div>
+          <div class="lf-quick">${quick || '<span class="muted">仓库里还没有任何变量</span>'}</div>
+        </div>
+      </div>`;
+  }
+
+  if (!d) {
+    return `${head}${picker}<div class="card card-pad"><div class="empty">正在找 ${esc(lf.key)}…</div></div>`;
+  }
+
+  const s = d.summary;
+  const laneOf = (slug, env) => d.lanes.find((l) => l.slug === slug && l.env === env);
+
+  // 撞名的格子：同一个环境里、跨组件值不一样的那几个
+  const clashSet = new Set();
+  for (const c of s.clashes || []) {
+    for (const comp of c.components) clashSet.add(`${c.env}::${comp.group}`);
+  }
+
+  // ---- 现在长什么样（广度）
+  const nowCells = d.now.map((r) => {
+    const lane = laneOf(r.slug, r.env);
+    const val = !r.present
+      ? '<span class="lf-none">没有这个变量</span>'
+      : r.isSecret
+        ? `<span class="lf-secret">${KEYICON} ${esc(r.secretRef)}</span>`
+        : `<span class="mono lf-val">${esc(r.value)}</span>`;
+    const changes = lane ? lane.events.filter((e) => e.op === 'set' || e.op === 'rotate').length : 0;
+    const foot = !r.present
+      ? '<span class="muted">从来没出现过</span>'
+      : `${lane && lane.firstSeen ? `从 ${fmtTime(lane.firstSeen)} 就在` : '已经在'}${changes ? ` · 改过 ${changes} 次` : ''}`;
+    const clash = r.present && clashSet.has(`${r.env}::${r.group}`);
+    return `<div class="lf-cell${r.present ? '' : ' absent'}${clash ? ' clash' : ''}" data-act="lf-open"
+      data-slug="${esc(r.slug)}" data-env="${esc(r.env)}" title="打开这个实例">
+      <div class="lf-cell-top"><span class="lf-cell-comp">${esc(r.name)}</span>
+        <span class="lf-cell-env">${esc(r.env)}</span></div>
+      <div class="lf-cell-val">${val}</div>
+      <div class="lf-cell-foot">${foot}</div>
+    </div>`;
+  }).join('');
+
+  // 同名不同值：**只报跨组件的** —— 同一组件 dev/prod 值不同是正常的
+  const alert = (s.clashes || []).map((c) => `
+    <div class="lf-alert">
+      <b>⚠ ${esc(c.env)} 环境里，这个变量在 ${c.components.length} 个组件上有 ${c.groups} 种不同的值</b>
+      <span class="muted">${c.components.map((x) => esc(x.name)).join(' · ')}
+        —— 确认一下是不是复制粘贴完忘了改</span>
+    </div>`).join('');
+
+  // ---- 生命线（时间）
+  const times = d.events.map((e) => e.at).filter(Boolean)
+    .map((x) => new Date(x).getTime()).filter((n) => Number.isFinite(n));
+  const t0 = times.length ? Math.min(...times) : Date.now();
+  const t1 = times.length ? Math.max(...times) : t0;
+  const span = Math.max(1, t1 - t0);
+
+  const lanes = d.lanes
+    .filter((l) => (lf.onlyChanged ? l.events.length : true))
+    .map((l) => {
+      const nodes = l.events.map((e, i) => {
+        if (!e.at) return '';
+        const op = lfOp(e);
+        const pos = Math.max(0, Math.min(100, ((new Date(e.at).getTime() - t0) / span) * 100));
+        const opened = lf.node && lf.node.slug === l.slug && lf.node.env === l.env && lf.node.idx === i;
+        const title = `${op.text} · ${fmtTime(e.at)}${e.version ? ` · ${e.version}` : ''}${e.summary ? ` · ${e.summary}` : ''}`;
+        return `<button class="lf-node op-${e.op}${opened ? ' on' : ''}" style="left:${pos.toFixed(2)}%"
+          data-act="lf-node" data-slug="${esc(l.slug)}" data-env="${esc(l.env)}" data-idx="${i}"
+          title="${esc(title)}"><span>${op.glyph}</span></button>`;
+      }).join('');
+      const idx = lf.node && lf.node.slug === l.slug && lf.node.env === l.env ? lf.node.idx : -1;
+      const detail = idx >= 0 && l.events[idx] ? lfNodeDetail(l.events[idx], d.key) : '';
+      const changes = l.events.filter((e) => e.op === 'set' || e.op === 'rotate').length;
+      return `<div class="lf-lane${l.present ? '' : ' absent'}">
+        <div class="lf-lane-id">
+          <span class="lf-lane-comp">${esc(l.name)}</span>
+          <span class="lf-lane-env">${esc(l.env)}</span>
+          ${l.present ? '' : '<span class="lf-flag">没有</span>'}
