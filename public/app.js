@@ -2098,3 +2098,103 @@ async function openLifeline(key) {
   state.view = 'lifeline';
   render();
   try {
+    if (!state.lf.keys.length) {
+      const data = await api('GET', '/api/lifeline/keys');
+      state.lf.keys = data.keys || [];
+    }
+  } catch { /* 清单拿不到不影响主线 */ }
+  await loadLifeline(key);
+}
+
+async function loadLifeline(key) {
+  state.lf.loading = true;
+  try {
+    state.lf.data = await api('GET', `/api/lifeline/${encodeURIComponent(key)}`);
+  } catch (e) {
+    state.lf.data = null;
+    toast(e.message, 'err');
+  }
+  state.lf.loading = false;
+  if (state.view === 'lifeline') render();
+}
+
+async function loadLifelineKeys() {
+  try {
+    const data = await api('GET', '/api/lifeline/keys');
+    state.lf.keys = data.keys || [];
+  } catch (e) { toast(e.message, 'err'); }
+  if (state.view === 'lifeline') render();
+}
+
+// ---------------------------------------------------------------- 视图：拓扑
+
+/**
+ * 拓扑 —— 谁连着谁。
+ *
+ * 别的页面都是**表**：组件表、变量表、矩阵。
+ * 表能说「谁有什么」，说不清「谁依赖谁」。
+ *
+ * 这里换一种图形：节点是组件，边是**真的连上**了 ——
+ * 一条边的意思是「这个连接串里的地址，就是那个组件的地址」。
+ *
+ * 边的来源是**值**，不是配置：两个 .env 文件里的
+ * `redis://10.0.3.11:6379/0` 和 `REDIS_HOST=10.0.3.11`
+ * 字面上毫无关系，但它们指的是同一个东西。工具读得出来。
+ *
+ * 交互上刻意避开了「列表 + 弹窗」：
+ *   · 悬停节点 → 只亮它相关的边，其余淡出（一眼看清谁跟谁有关）
+ *   · 点节点 → 右边浮出它的关系与变量
+ *   · 点变量 → 「谁会跟着断」—— 改这个值的影响面
+ */
+
+const TOPO_KIND = {
+  host: '地址', port: '端口', user: '用户名', db: '库名', credential: '凭据',
+};
+const TOPO_CONF = { strong: '强', medium: '中', weak: '弱' };
+const TOPO_TYPE = { cache: '缓存', db: '数据库', app: '应用', mq: '队列', proxy: '代理' };
+
+/** 环境颜色 —— 配置里写的是颜色名，这里翻成 CSS 变量。 */
+const TOPO_ENV_COLOR = {
+  red: 'var(--danger)', green: 'var(--ok)', yellow: 'var(--warn)',
+  blue: 'var(--accent)', purple: 'var(--accent)',
+};
+
+function topoEnvColor(env) {
+  const c = (state.config?.envs || []).find((e) => e.name === env);
+  return TOPO_ENV_COLOR[c?.color] || 'var(--text-3)';
+}
+
+/**
+ * 布局：分层，从左到右。
+ *
+ * 方向是「**谁依赖谁**」：
+ *   最左边 = 最下游（依赖别人的）；
+ *   最右边 = 最上游（被依赖的）。
+ * 箭头一路向右指 —— 「app-gateway → Redis」，
+ * 一眼就是「网关连着 redis」。
+ *
+ * 层号是后端算的（被依赖的在 0 层），这里把层号**倒着**排成列。
+ * 孤立的组件（跟谁都没关系）单独占最右一列，
+ * 别让它们混在有关系的节点里。
+ */
+function topoLayout(t) {
+  const COL_W = 250, NODE_W = 176, NODE_H = 58, GAP_Y = 26, PAD = 24;
+  const groups = new Map();
+  for (const c of t.components) {
+    if (c.role === 'isolated') continue;
+    const key = c.layer;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(c);
+  }
+  // 层号大的（最下游）排最左
+  const keys = [...groups.keys()].sort((a, b) => b - a);
+  const isolated = t.components.filter((c) => c.role === 'isolated');
+
+  const positions = new Map();
+  let maxRows = 0;
+  const place = (list, col, gapBefore = 0) => {
+    maxRows = Math.max(maxRows, list.length);
+    list.forEach((c, i) => {
+      positions.set(c.slug, {
+        x: PAD + gapBefore + col * COL_W,
+        y: PAD + i * (NODE_H + GAP_Y),
