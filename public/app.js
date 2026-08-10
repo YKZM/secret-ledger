@@ -2298,3 +2298,103 @@ function viewTopology() {
   /** 三次贝塞尔上的一点（用来把徽章放在线**上**，而不是猜个中点）。 */
 function bezierAt(t, p0, p1, p2, p3) {
   const u = 1 - t;
+  return u * u * u * p0 + 3 * u * u * t * p1 + 3 * u * t * t * p2 + t * t * t * p3;
+}
+
+const edgeSvg = groups.map((g) => {
+    const a = lay.positions.get(g.from);
+    const b = lay.positions.get(g.to);
+    if (!a || !b) return '';
+    // 消费方在左、被依赖的在右 → 线从消费方**右边**出发，落在被依赖方**左边**
+    const left = a.x <= b.x ? a : b;
+    const right = a.x <= b.x ? b : a;
+    const x1 = left.x + lay.NODE_W, y1 = left.y + lay.NODE_H / 2;
+    const x2 = right.x, y2 = right.y + lay.NODE_H / 2;
+    const cred = g.lane === 'cred';
+    // 凭据线从**下方**绕过去 —— 两条线不重叠，一眼分得开
+    const bend = cred ? 0.42 : 0.28;
+    const ctrl = Math.max(36, (x2 - x1) * bend);
+    const c1x = x1 + ctrl, c2x = x2 - ctrl;
+    const cls = cred ? 'cred' : 'plain';
+    const kinds = Object.entries(g.kinds)
+      .map(([k, n]) => `${TOPO_KIND[k]}${n > 1 ? n : ''}`).join(' · ');
+    // 徽章放在线**上**（贝塞尔上的点），两条线取不同的 t —— 不叠在一起
+    const t = cred ? 0.66 : 0.36;
+    const mx = bezierAt(t, x1, c1x, c2x, x2);
+    const my = bezierAt(t, y1, y1, y2, y2);
+    const arrowId = cred ? 'tg-arrow-cred' : 'tg-arrow';
+    return `<g class="tg-edge ${cls}" data-act="topo-edge" data-key="${esc(g.key)}"
+      data-from="${esc(g.from)}" data-to="${esc(g.to)}">
+      <path class="tg-path" d="M ${x1} ${y1} C ${c1x} ${y1}, ${c2x} ${y2}, ${x2} ${y2}"
+        marker-end="url(#${arrowId})"></path>
+      <circle class="tg-badge-bg" cx="${mx}" cy="${my}" r="9"></circle>
+      <circle class="tg-hit" cx="${mx}" cy="${my}" r="13"></circle>
+      <text class="tg-badge" x="${mx}" y="${my + 4}" text-anchor="middle">${g.count}</text>
+      <title>${esc(g.from)} → ${esc(g.to)}：${esc(kinds)}</title>
+    </g>`;
+  }).join('');
+
+  const nodeSvg = t.components.map((c) => {
+    const pos = lay.positions.get(c.slug);
+    return pos ? topoNode(c, pos, lay) : '';
+  }).join('');
+
+  const warn = t.warnings.length ? `
+    <div class="tp-warn">
+      <div class="tp-warn-h">⚠ 密钥明文写进了连接串</div>
+      ${t.warnings.map((w) => `<div class="tp-warn-r">
+        <b>${esc(w.name)}</b> / ${esc(w.env)} 的 <code>${esc(w.key)}</code>
+        里带着 <b>${esc(w.providerName)}</b> 的密钥 <code>${esc(w.secretRef)}</code>
+        <span class="muted">—— 密码出现在 URL 里，导出、日志、报错栈都会带出去</span>
+      </div>`).join('')}
+    </div>` : '';
+
+  const amb = t.ambiguous.length ? `
+    <div class="tp-amb">
+      <b>${t.ambiguous.length} 处说不好指向谁</b>
+      <span class="muted">同一个地址好几个组件都在用 —— 宁可不说，也不乱连</span>
+      ${t.ambiguous.slice(0, 6).map((a) => `<div class="tp-amb-r">
+        <code>${esc(a.consumer.slug)}/${esc(a.consumer.env)}</code> 的
+        <code>${esc(a.consumer.key)}</code> 指向 <code>${esc(a.host)}</code>，
+        候选：${[...new Set(a.candidates.map((c) => c.name))].map(esc).join('、')}
+      </div>`).join('')}
+    </div>` : '';
+
+  return `
+    <div class="ov-stats">${stats}</div>
+    ${warn}
+    <div class="tp-wrap">
+      <div class="tp-canvas">
+        <div class="tp-canvas-in">
+          <svg class="tg" viewBox="0 0 ${lay.width} ${lay.height}"
+            width="${lay.width}" height="${lay.height}" role="img"
+            aria-label="组件依赖拓扑图">
+            <defs>
+              <marker id="tg-arrow" viewBox="0 0 10 10" refX="9" refY="5"
+                markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M 0 1 L 9 5 L 0 9 z" class="tg-arrowhead"></path>
+              </marker>
+              <marker id="tg-arrow-cred" viewBox="0 0 10 10" refX="9" refY="5"
+                markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M 0 1 L 9 5 L 0 9 z" class="tg-arrowhead cred"></path>
+              </marker>
+            </defs>
+            ${edgeSvg}
+            ${nodeSvg}
+          </svg>
+        </div>
+        <div class="tp-legend">
+          <span><i class="tg-sw plain"></i>连的是同一个服务</span>
+          <span><i class="tg-sw cred"></i>还拿着对方的密钥</span>
+          <span>箭头指向<b>被依赖</b>的那一边</span>
+          <span class="muted">悬停节点只看它相关的线 · 点节点看细节</span>
+        </div>
+      </div>
+      <aside class="tp-side">${topoSide()}</aside>
+    </div>
+    ${amb}`;
+}
+
+/** 右边的详情面板。 */
+function topoSide() {
+  const sel = state.topoSel;
