@@ -2198,3 +2198,103 @@ function topoLayout(t) {
       positions.set(c.slug, {
         x: PAD + gapBefore + col * COL_W,
         y: PAD + i * (NODE_H + GAP_Y),
+        node: c,
+      });
+    });
+  };
+  keys.forEach((k, col) => {
+    place(groups.get(k).sort((a, b) => a.name.localeCompare(b.name, 'zh')), col);
+  });
+  // 孤立的单独一列，跟有关系的隔开一点
+  if (isolated.length) {
+    const col = keys.length;
+    const gapBefore = 40;
+    place(isolated.sort((a, b) => a.name.localeCompare(b.name, 'zh')), col, gapBefore);
+  }
+
+  const cols = keys.length + (isolated.length ? 1 : 0);
+  return {
+    positions,
+    width: PAD * 2 + Math.max(0, cols - 1) * COL_W + NODE_W + (isolated.length ? 40 : 0),
+    height: PAD * 2 + maxRows * (NODE_H + GAP_Y) - GAP_Y,
+    NODE_W, NODE_H,
+  };
+}
+
+/**
+ * 把变量级的边归并成「组件之间的线」。
+ *
+ * 一对组件之间可能有**两种**关系，画成两条线：
+ *   · **服务线** —— 连的是同一个服务（地址、端口、用户名、库名）
+ *   · **凭据线** —— 还连着对方的密码
+ *
+ * 分成两条线是有意的：「网关连着 redis」和「网关拿着 redis 的密码」
+ * 是两件事，混成一条线就看不出「谁还拿着我的密钥」。
+ */
+function topoGroups(t) {
+  const map = new Map();
+  for (const e of t.edges) {
+    const kind = e.kind === 'credential' ? 'cred' : 'svc';
+    const k = `${kind}|${e.consumer.slug}->${e.provider.slug}`;
+    if (!map.has(k)) {
+      map.set(k, {
+        key: k, lane: kind,
+        from: e.consumer.slug, to: e.provider.slug,
+        kinds: {}, count: 0, edges: [],
+      });
+    }
+    const g = map.get(k);
+    g.count += 1;
+    g.kinds[e.kind] = (g.kinds[e.kind] || 0) + 1;
+    if (g.edges.length < 30) g.edges.push(e);
+  }
+  return [...map.values()];
+}
+
+/** 一个节点的画法。 */
+function topoNode(c, pos, lay) {
+  const envs = c.envs || [];
+  const dots = envs.map((e, i) =>
+    `<circle class="tg-dot" cx="${lay.NODE_W - 16 - (envs.length - 1 - i) * 15}"
+      cy="${lay.NODE_H - 13}" r="4.5" fill="${topoEnvColor(e)}">
+      <title>${esc(e)}</title></circle>`).join('');
+  const typeLabel = TOPO_TYPE[c.type] || c.type || '';
+  const inOut = `${c.in ? `←${c.in}` : ''}${c.out ? ` →${c.out}` : ''}`;
+  return `<g class="tg-node" data-act="topo-node" data-slug="${esc(c.slug)}"
+    transform="translate(${pos.x},${pos.y})">
+    <rect class="tg-box" width="${lay.NODE_W}" height="${lay.NODE_H}" rx="11"></rect>
+    <text class="tg-name" x="14" y="24">${esc(c.name)}</text>
+    <text class="tg-meta" x="14" y="42">${esc(typeLabel || '组件')}</text>
+    ${dots}
+    <text class="tg-io" x="${lay.NODE_W - 16}" y="24" text-anchor="end">${esc(inOut)}</text>
+  </g>`;
+}
+
+/** 主视图。 */
+function viewTopology() {
+  const t = state.topo;
+  if (!t) return '<div class="card card-pad"><div class="empty">正在算拓扑…</div></div>';
+
+  const s = {
+    components: t.summary?.components || 0,
+    variables: t.summary?.variables || 0,
+    edges: t.summary?.edges || 0,
+    links: t.summary?.links || 0,
+    warnings: t.summary?.warnings || 0,
+    ambiguous: t.summary?.ambiguous || 0,
+  };
+  const stats = [
+    { n: s.components, l: '组件' },
+    { n: s.links, l: '条依赖' },
+    { n: s.edges, l: '处引用' },
+    { n: s.warnings, l: '处密钥外泄', warn: s.warnings },
+    { n: s.ambiguous, l: '处说不准' },
+  ].filter((x) => x.n).map((x) =>
+    `<div class="ov-stat${x.warn ? ' warn' : ''}"><b>${x.n}</b><span>${x.l}</span></div>`).join('');
+
+  const lay = topoLayout(t);
+  const groups = topoGroups(t);
+
+  /** 三次贝塞尔上的一点（用来把徽章放在线**上**，而不是猜个中点）。 */
+function bezierAt(t, p0, p1, p2, p3) {
+  const u = 1 - t;
