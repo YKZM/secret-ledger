@@ -2398,3 +2398,103 @@ const edgeSvg = groups.map((g) => {
 /** 右边的详情面板。 */
 function topoSide() {
   const sel = state.topoSel;
+  const t = state.topo;
+  if (!sel) {
+    const groups = topoGroups(t);
+    return `
+      <div class="tp-side-h">这张图在说什么</div>
+      <p class="tp-side-p">节点是组件，边是<b>真的连上</b>了 ——
+        一个连接串里的地址，就是右边那个组件的地址。</p>
+      ${groups.length ? `<div class="tp-side-h2">依赖清单</div>
+        ${groups.map((g) => {
+          const kinds = Object.entries(g.kinds)
+            .map(([k, n]) => `${TOPO_KIND[k]}${n > 1 ? ` ×${n}` : ''}`).join('、');
+          return `<div class="tp-link ${g.lane === 'cred' ? 'cred' : ''}" data-act="topo-edge"
+            data-key="${esc(g.key)}" data-from="${esc(g.from)}" data-to="${esc(g.to)}">
+            <b>${esc(g.from)}</b> <span class="muted">${g.lane === 'cred' ? '还拿着' : '依赖'}</span>
+            <b>${esc(g.to)}</b>
+            <div class="muted" style="font-size:11.5px">${esc(kinds)}</div>
+          </div>`;
+        }).join('')}` : `<div class="empty">还没有发现任何依赖关系</div>`}`;
+  }
+
+  if (sel.kind === 'edge') {
+    const g = topoGroups(t).find((x) => x.key === sel.key);
+    if (!g) return '<div class="empty">这条依赖已经不在了</div>';
+    return `
+      <div class="tp-side-h">${esc(g.from)} <span class="muted">依赖</span> ${esc(g.to)}</div>
+      <p class="tp-side-p">${g.count} 处引用：</p>
+      ${g.edges.map((e) => `<div class="tp-edge-row">
+        <div class="tp-edge-a"><code>${esc(e.consumer.slug)}/${esc(e.consumer.env)}</code>
+          <code>${esc(e.consumer.key)}</code></div>
+        <div class="tp-edge-k">${esc(TOPO_KIND[e.kind] || e.kind)}
+          <span class="muted">${esc(TOPO_CONF[e.confidence] || '')}</span></div>
+        <div class="tp-edge-b"><code>${esc(e.provider.slug)}/${esc(e.provider.env)}</code>
+          <code>${esc(e.provider.key)}</code></div>
+      </div>`).join('')}`;
+  }
+
+  if (sel.kind === 'var') {
+    const im = state.topoImpact;
+    return `
+      <div class="tp-side-h">${esc(sel.slug)} / ${esc(sel.env)} 的 <code>${esc(sel.key)}</code></div>
+      ${!im ? '<div class="empty">正在算影响面…</div>' : `
+        <p class="tp-side-p">改这个值，谁会跟着断：</p>
+        ${im.direct.length ? `<div class="tp-side-h2">直接依赖（${im.direct.length}）</div>
+          ${im.direct.map((d) => `<div class="tp-link">
+            <b>${esc(d.name)}</b> / ${esc(d.env)} 的 <code>${esc(d.key)}</code>
+          </div>`).join('')}` : '<div class="empty" style="padding:8px 0">没有直接依赖它的东西</div>'}
+        ${im.transitive.length ? `<div class="tp-side-h2">间接（${im.transitive.length}）</div>
+          ${im.transitive.map((d) => `<div class="tp-link">
+            <b>${esc(d.name)}</b> / ${esc(d.env)} 的 <code>${esc(d.key)}</code>
+          </div>`).join('')}` : ''}
+        ${im.instances.length ? `<div class="tp-side-h2">受影响的实例（${im.instances.length}）</div>
+          ${im.instances.map((i) => `<span class="tp-inst">${esc(i.name)} · ${esc(i.env)}</span>`).join('')}` : ''}
+      `}`;
+  }
+
+  // 节点
+  const c = t.components.find((x) => x.slug === sel.slug);
+  if (!c) return '<div class="empty">组件不在了</div>';
+  const out = t.edges.filter((e) => e.consumer.slug === c.slug);
+  const inc = t.edges.filter((e) => e.provider.slug === c.slug);
+  const vars = t.nodes.filter((n) => n.slug === c.slug);
+  const seenKeys = new Set();
+  const varRows = vars.filter((v) => {
+    const k = `${v.env}::${v.key}`;
+    if (seenKeys.has(k)) return false;
+    seenKeys.add(k);
+    return true;
+  });
+  return `
+    <div class="tp-side-h">${esc(c.name)}
+      <span class="tp-type">${esc(TOPO_TYPE[c.type] || c.type || '组件')}</span></div>
+    <div class="tp-envs">${(c.envs || []).map((e) =>
+      `<span class="tp-inst" style="border-color:${topoEnvColor(e)}">${esc(e)}</span>`).join('')}</div>
+    ${out.length ? `<div class="tp-side-h2">它依赖（${out.length}）</div>
+      ${out.map((e) => `<div class="tp-link">
+        <b>${esc(e.provider.name)}</b> / ${esc(e.provider.env)}
+        <code>${esc(e.provider.key)}</code>
+        <span class="muted">${esc(TOPO_KIND[e.kind] || '')}</span>
+      </div>`).join('')}` : ''}
+    ${inc.length ? `<div class="tp-side-h2">谁依赖它（${inc.length}）</div>
+      ${inc.map((e) => `<div class="tp-link">
+        <b>${esc(e.consumer.name)}</b> / ${esc(e.consumer.env)}
+        <code>${esc(e.consumer.key)}</code>
+        <span class="muted">${esc(TOPO_KIND[e.kind] || '')}</span>
+      </div>`).join('')}` : ''}
+    <div class="tp-side-h2">变量</div>
+    ${varRows.map((v) => `<div class="tp-var" data-act="topo-var"
+      data-slug="${esc(v.slug)}" data-env="${esc(v.env)}" data-key="${esc(v.key)}">
+      <code>${esc(v.key)}</code>
+      <span class="muted">${esc(v.env)}</span>
+      ${v.secret ? `<span class="tp-key">${KEYICON}</span>` : ''}
+      <span class="tp-vw">影响面 →</span>
+    </div>`).join('')}`;
+}
+
+/**
+ * 拓扑图的悬停 —— 悬在节点上，只亮它相关的线。
+ *
+ * 一张图上七八条边的时候，「谁跟谁有关」得靠眼睛在脑子里连线。
+ * 悬停一下就只剩两条线，是把这件事交给眼睛最省事的办法。
