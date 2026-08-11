@@ -2498,3 +2498,103 @@ function topoSide() {
  *
  * 一张图上七八条边的时候，「谁跟谁有关」得靠眼睛在脑子里连线。
  * 悬停一下就只剩两条线，是把这件事交给眼睛最省事的办法。
+ */
+let topoHot = null;
+function onTopoHover(e) {
+  const n = e.target.closest?.('.tg-node');
+  const slug = n ? n.dataset.slug : null;
+  if (slug === topoHot) return;
+  topoHot = slug;
+  const svg = $('.tg');
+  if (!svg) return;
+  for (const g of $$('.tg-edge', svg)) {
+    const rel = slug && (g.dataset.from === slug || g.dataset.to === slug);
+    g.classList.toggle('on', Boolean(rel));
+    g.classList.toggle('dim', Boolean(slug) && !rel);
+  }
+  for (const g of $$('.tg-node', svg)) {
+    g.classList.toggle('on', g.dataset.slug === slug);
+    g.classList.toggle('dim', Boolean(slug) && g.dataset.slug !== slug);
+  }
+}
+
+/** 加载拓扑。 */
+async function loadTopology() {
+  try {
+    const data = await api('GET', '/api/topology');
+    state.topo = data;
+  } catch (e) { toast(e.message, 'err'); }
+  if (state.view === 'overview') render();
+}
+
+/** 算影响面。 */
+async function loadTopoImpact(slug, env, key) {
+  state.topoSel = { kind: 'var', slug, env, key };
+  state.topoImpact = null;
+  render();
+  try {
+    const q = new URLSearchParams({ slug, key, env });
+    state.topoImpact = await api('GET', `/api/topology/impact?${q}`);
+  } catch (e) { toast(e.message, 'err'); }
+  render();
+}
+
+// ---------------------------------------------------------------- 视图：对比
+
+function viewDiff() {
+  const comps = state.rows.map((r) => ({ slug: r.slug, name: r.name }))
+    .filter((v, i, a) => a.findIndex((x) => x.slug === v.slug) === i);
+  // 默认选一个有多个环境的组件，否则「prod vs prod」是无意义的对比
+  const envCount = (slug) => new Set(state.rows.filter((r) => r.slug === slug).map((r) => r.env)).size;
+  const multi = comps.find((c) => envCount(c.slug) > 1);
+  if (!state.diff.slug && multi) state.diff.slug = multi.slug;
+  if (!state.diff.slug && comps.length) state.diff.slug = comps[0].slug;
+
+  const cur = comps.find((c) => c.slug === state.diff.slug);
+  const envs = [...new Set(state.rows.filter((r) => r.slug === state.diff.slug).map((r) => r.env))];
+  if (!state.diff.a) state.diff.a = envs[0] || null;
+  if (!state.diff.b) state.diff.b = envs[1] || envs[0] || null;
+
+  const sel = (kind, list) => `<select data-act="diff-${kind}">
+    ${list.map((e) => `<option value="${esc(e)}" ${state.diff[kind] === e ? 'selected' : ''}>${esc(e)}</option>`).join('')}
+  </select>`;
+
+  const toolbar = `
+    <select data-act="diff-slug" style="min-width:150px">
+      ${comps.map((c) => `<option value="${esc(c.slug)}" ${state.diff.slug === c.slug ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}
+    </select>
+    ${sel('a', envs)} <button class="btn sm" data-act="diff-swap" title="交换">${IC["arrow-left-right"]}</button> ${sel('b', envs)}
+    <label style="margin-left:10px"><input type="checkbox" data-act="diff-only"
+      ${state.diff.onlyDiff ? 'checked' : ''}> 只看差异</label>
+    <label><input type="checkbox" data-act="diff-resolve"
+      ${state.diff.resolve ? 'checked' : ''}> 按真实值比较密钥</label>
+    <button class="btn sm" data-act="diff-run" style="margin-left:auto">对比</button>
+    <button class="btn sm" data-act="diff-export">导出差异</button>`;
+
+  let table = '<div class="empty"><b>选好组件和环境后点「对比」</b></div>';
+  if (state.diff.rows) {
+    const rows = state.diff.rows;
+    const diffRows = rows.filter((r) => r.diff);
+    const sameRows = rows.filter((r) => !r.diff);
+    const shown = state.diff.onlyDiff ? diffRows : rows;
+    const cell = (r, side) => {
+      const ref = side === 'a' ? r.aRef : r.bRef;
+      const val = side === 'a' ? r.a : r.b;
+      const present = side === 'a' ? r.inA : r.inB;
+      if (!present) return '<td class="v none">—</td>';
+      if (ref) return `<td class="v secret">••••  ${esc(ref)}</td>`;
+      return `<td class="v">${esc(val ?? '')}</td>`;
+    };
+    const body = shown.map((r) => `
+      <tr class="${r.diff ? 'd' : 'same'}">
+        <td class="k">${esc(r.key)}</td>${cell(r, 'a')}${cell(r, 'b')}
+      </tr>`).join('');
+    const sameBlock = state.diff.onlyDiff && sameRows.length
+      ? `<button class="same-toggle" data-act="diff-expand">+ ${sameRows.length} 个相同项（点击展开）</button>` : '';
+    const expanded = state.diff.expanded
+      ? sameRows.map((r) => `<tr class="same"><td class="k">${esc(r.key)}</td>${cell(r, 'a')}${cell(r, 'b')}</tr>`).join('')
+      : '';
+    table = `<div class="table-wrap"><table class="diff">
+      <thead><tr><th>变量</th><th>${esc(state.diff.a || '')}</th><th>${esc(state.diff.b || '')}</th></tr></thead>
+      <tbody>${body}${expanded}</tbody></table>${sameBlock}</div>`;
+  }
