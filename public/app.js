@@ -2598,3 +2598,103 @@ function viewDiff() {
       <thead><tr><th>变量</th><th>${esc(state.diff.a || '')}</th><th>${esc(state.diff.b || '')}</th></tr></thead>
       <tbody>${body}${expanded}</tbody></table>${sameBlock}</div>`;
   }
+
+  return `
+    <div class="page-head"><h1 class="page-title">对比</h1>
+      <span class="page-sub">两个环境的变量逐行对齐</span></div>
+    <div class="diff-toolbar">${toolbar}</div>
+    <div class="card">${table}</div>`;
+}
+
+// ---------------------------------------------------------------- 视图：导出
+
+function viewExport() {
+  const all = state.rows.map((r) => ({ slug: r.slug, name: r.name, env: r.env, type: r.type }));
+  const picked = new Set(state.exp.items.map((i) => `${i.slug}::${i.env}`));
+  const list = all.map((r) => `
+    <label class="pick-item">
+      <input type="checkbox" data-act="exp-pick" data-slug="${esc(r.slug)}" data-env="${esc(r.env)}"
+        ${picked.has(`${r.slug}::${r.env}`) ? 'checked' : ''}>
+      <span>${esc(r.name)}</span><span class="env">${esc(r.env)}</span>
+    </label>`).join('');
+
+  const fmts = [
+    ['env', '.env', '每项一个 key=value 块'],
+    ['compose', 'docker-compose.yml', '生成 services 片段'],
+    ['json', 'JSON', '完整清单，便于程序读取'],
+    ['markdown', 'Markdown 表格', '交接用；密钥只标注位置，不写明文'],
+  ];
+  const fmtList = fmts.map(([v, t, d]) => `
+    <label class="fmt ${state.exp.format === v ? 'on' : ''}">
+      <input type="radio" name="fmt" data-act="exp-fmt" value="${v}"
+        ${state.exp.format === v ? 'checked' : ''}>
+      <span><span class="t">${esc(t)}</span><br><span class="d">${esc(d)}</span></span>
+    </label>`).join('');
+
+  const nSecrets = state.exp.items.length
+    ? state.exp.items.reduce((acc, it) => {
+        const row = state.rows.find((r) => r.slug === it.slug && r.env === it.env);
+        return acc + (row ? row.secretCount : 0);
+      }, 0)
+    : 0;
+
+  return `
+    <div class="page-head"><h1 class="page-title">导出</h1>
+      <span class="page-sub">选中要导出的组件与环境</span></div>
+    <div class="export-grid">
+      <div class="card card-pad">
+        <div class="spread" style="margin-bottom:8px">
+          <b style="font-size:12.5px">已选 ${state.exp.items.length} 项</b>
+          <span><button class="btn sm" data-act="exp-all">全选</button>
+            <button class="btn sm" data-act="exp-none">清空</button></span>
+        </div>
+        <div class="pick-list">${list || '<div class="empty">还没有组件</div>'}</div>
+      </div>
+      <div>
+        <div class="section-title">格式</div>
+        <div class="fmt-list">${fmtList}</div>
+        <div class="section-title">密钥明文</div>
+        <label class="switch-row ${state.exp.includeSecrets ? 'on' : ''}">
+          <input type="checkbox" data-act="exp-secrets" ${state.exp.includeSecrets ? 'checked' : ''}>
+          <span><b>包含密钥明文</b><br>
+            <span class="d">关闭时密钥位置输出 <span class="mono">@secret:KEY</span>。
+            ${nSecrets ? `当前选择涉及 ${nSecrets} 个密钥。` : ''}</span></span>
+        </label>
+        <div class="spread" style="margin-top:14px">
+          <button class="btn" data-act="exp-preview">预览</button>
+          <button class="btn primary" data-act="exp-run">导出并下载</button>
+        </div>
+        ${state.exp.preview ? `<pre class="preview">${esc(state.exp.preview)}</pre>` : ''}
+      </div>
+    </div>`;
+}
+
+// ---------------------------------------------------------------- 视图：设置
+
+function viewSettings() {
+  const c = state.config || {};
+  const si = (c.secretInfo || [])[0] || {};
+  return `
+    <div class="page-head"><h1 class="page-title">设置</h1></div>
+    <div class="section-title">存储</div>
+    <div class="card card-pad">
+      <div class="kv-row"><label>存储目录</label><span class="mono">${esc(c.storeDir || '')}</span></div>
+      <div class="kv-row"><label>基线环境</label>
+        <span>${esc(c.baselineEnv || '')} <span class="muted">（漂移状态以它为基准）</span></span></div>
+    </div>
+
+    <div class="section-title">密钥文件</div>
+    <div class="card card-pad">
+      <div class="kv-row"><label>后端</label><span class="mono">${esc(si.detail || '未配置')}</span></div>
+      <div class="kv-row"><label>状态</label><span>${si.ok
+        ? `<span class="badge ok">可读 · ${esc(si.format)} 格式 · ${si.count} 项</span>`
+        : `<span class="badge danger">${esc(si.message || '不可用')}</span>`}</span></div>
+      <div class="kv-row"><label>说明</label><span class="muted">
+        密钥明文只存在于这个文件里，清单中只存 <span class="mono">@secret:KEY</span> 引用。
+        在 <span class="mono">mw.yaml</span> 里修改 <span class="mono">secret.file</span> 即可换成别的文件。
+      </span></div>
+    </div>
+
+    <div class="section-title">密钥文件结构</div>
+    <div class="card card-pad">
+      <div id="secret-file-view" class="muted">加载中…</div>
