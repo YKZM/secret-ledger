@@ -2698,3 +2698,103 @@ function viewSettings() {
     <div class="section-title">密钥文件结构</div>
     <div class="card card-pad">
       <div id="secret-file-view" class="muted">加载中…</div>
+    </div>
+
+    <div class="section-title">环境</div>
+    <div class="card card-pad">
+      ${(c.envs || []).map((e) => `<div class="kv-row"><label>${esc(e.name)}</label>
+        <span class="muted">标识色 ${esc(e.color || '—')}</span></div>`).join('')}
+    </div>
+
+    <div class="section-title">外观</div>
+    <div class="card card-pad">
+      <div class="kv-row"><label>主题</label>
+        <select data-act="theme-set" style="max-width:200px">
+          ${['auto', 'light', 'dark'].map((t) => `<option value="${t}"
+            ${state.theme === t ? 'selected' : ''}>${
+              { auto: '跟随系统', light: '亮色', dark: '暗色' }[t]}</option>`).join('')}
+        </select></div>
+    </div>
+
+    <div class="section-title">变更历史</div>
+    <div class="card card-pad">
+      <div id="history-stats" class="muted">加载中…</div>
+      <div style="margin-top:12px"><button class="btn danger sm" data-act="history-clear">清空全部历史</button></div>
+    </div>
+
+    <div class="section-title">审计</div>
+    <div class="card card-pad">
+      <div id="audit-list" class="muted">加载中…</div>
+      <div style="margin-top:12px"><button class="btn danger sm" data-act="audit-clear">清空历史</button></div>
+    </div>`;
+}
+
+// ---------------------------------------------------------------- 抽屉
+
+async function openDrawer(slug, env) {
+  state.drawer = { slug, env };
+  state.editing = null;
+  state.editingMeta = false;
+  state.drawerVersion = null;
+  state.drawerVersionVars = null;
+  state.drawerVersionDiff = null;
+  state.revealedHist = {};
+  $('#drawer').hidden = false;
+  $('#drawer-scrim').hidden = false;
+  document.body.classList.add('drawer-open');
+  $('#drawer').innerHTML = '<div class="drawer-body"><span class="muted">加载中…</span></div>';
+  try {
+    const meta = await api('GET', `/api/components/${encodeURIComponent(slug)}`);
+    state.drawerMeta = meta;
+    const chosen = env && meta.envs.some((e) => e.env === env)
+      ? env : (meta.envs[0] ? meta.envs[0].env : null);
+    state.drawer = { slug, env: chosen };
+    const detail = chosen
+      ? await api('GET', `/api/components/${encodeURIComponent(slug)}/envs/${encodeURIComponent(chosen)}`)
+      : null;
+    state.drawerVars = detail ? detail.vars : [];
+    state.drawerInstance = detail ? detail.instance : null;
+    renderDrawer();
+    if (chosen) await loadDrawerHistory();
+  } catch (e) {
+    toast(e.message, 'err');
+    closeDrawer();
+  }
+}
+
+/** 打开抽屉并直接跳到某个历史版本（时间机器 → 看这一版）。 */
+async function showVersion(slug, env, id) {
+  await openDrawer(slug, env);
+  try {
+    const v = await api('GET',
+      `/api/components/${encodeURIComponent(slug)}/envs/${encodeURIComponent(env)}/versions/${encodeURIComponent(id)}`);
+    state.drawerVersion = id;
+    state.drawerVersionVars = v.vars;
+    state.drawerVersionDiff = null;
+    state.revealedHist = {};
+    renderDrawer();
+  } catch (e) { toast(e.message, 'err'); }
+}
+
+/** 拉当前（组件 × 环境）的变更历史与 schema 版本线。 */
+async function loadDrawerHistory() {
+  const { slug, env } = state.drawer;
+  if (!slug || !env) return;
+  try {
+    const [h, s] = await Promise.all([
+      api('GET', `/api/components/${encodeURIComponent(slug)}/envs/${encodeURIComponent(env)}/versions`),
+      api('GET', `/api/components/${encodeURIComponent(slug)}/envs/${encodeURIComponent(env)}/schema`),
+    ]);
+    state.drawerHistory = h;
+    state.drawerSchema = s;
+    renderDrawer();
+  } catch (e) {
+    state.drawerHistory = { versions: [], current: {} };
+    state.drawerSchema = null;
+  }
+}
+
+/** 2026-11-29T15:02:33Z → 11-29 15:02 */
+function fmtTime(iso) {
+  if (!iso) return '';
+  const d = new Date(iso);
