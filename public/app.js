@@ -2798,3 +2798,103 @@ async function loadDrawerHistory() {
 function fmtTime(iso) {
   if (!iso) return '';
   const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return String(iso);
+  const p = (n) => String(n).padStart(2, '0');
+  return `${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
+function closeDrawer() {
+  state.drawer = null;
+  state.drawerVars = null;
+  state.editing = null;
+  state.editingMeta = false;
+  document.body.classList.remove('drawer-open');
+  $('#drawer').hidden = true;
+  $('#drawer-scrim').hidden = true;
+  $('#drawer').innerHTML = '';
+}
+
+function renderDrawer() {
+  const m = state.drawerMeta;
+  if (!m) return;
+  const envs = m.envs || [];
+  const cur = state.drawer.env;
+
+  // 环境标签上的小圆点 —— 和总览表用同一套三态语义
+  const dotOf = (st) => (st === 'gap' ? 'gap' : st === 'changed' ? 'changed'
+    : st === 'empty' ? 'empty' : 'ok');
+  const tabs = envs.map((e) => {
+    const n = e.status === 'gap' ? (e.missing || []).length
+      : e.status === 'changed' ? (e.changed || []).length : 0;
+    const tip = e.status === 'gap' ? `基线有它没有 ${n} 个变量`
+      : e.status === 'changed' ? `${n} 个键的值和基线不一样`
+        : e.status === 'empty' ? '这个环境还没有变量' : '键和基线一致';
+    return `<button class="env-tab ${e.env === cur ? 'on' : ''}" data-act="drawer-env" data-env="${esc(e.env)}">
+      <span class="dot ${dotOf(e.status)}" title="${esc(tip)}"></span>${esc(e.env)}
+      ${n ? `<span class="muted">${n}</span>` : ''}
+    </button>`;
+  }).join('');
+
+  const inst = state.drawerInstance || {};
+  const envInst = (m.envs || []).find((e) => e.env === state.drawer.env) || {};
+  // 元数据就地编辑：不用弹窗，块本身变成表单
+  const metaBlock = state.editingMeta
+    ? `<div class="meta-form">
+        <label>版本<input class="cell" id="mf-version" value="${esc(inst.version || '')}" placeholder="如 7.2.5"></label>
+        <label>镜像<input class="cell" id="mf-image" value="${esc(inst.image || '')}" placeholder="如 redis:7.2.5"></label>
+        <label>端口<input class="cell" id="mf-ports" value="${esc((inst.ports || []).join(', '))}" placeholder="逗号分隔"></label>
+        <label>备注<input class="cell" id="mf-notes" value="${esc(inst.notes || m.notes || '')}"></label>
+        <label>类型<input class="cell" id="mf-type" value="${esc(m.type || '')}" placeholder="如 cache"></label>
+        <label>标签<input class="cell" id="mf-tags" value="${esc((m.tags || []).join(', '))}" placeholder="逗号分隔"></label>
+        <div class="meta-form-actions">
+          <button class="btn sm" data-act="drawer-meta-cancel">取消</button>
+          <button class="btn sm primary" data-act="drawer-meta-save">保存</button>
+        </div>
+      </div>`
+    : `<dl class="meta-grid">
+      <dt>版本</dt><dd class="mono">${esc(inst.version || '—')}</dd>
+      <dt>镜像</dt><dd class="mono">${esc(inst.image || '—')}</dd>
+      <dt>端口</dt><dd class="mono">${esc((inst.ports || []).join(', ') || '—')}</dd>
+      <dt>备注</dt><dd>${esc(inst.notes || m.notes || '—')}</dd>
+      <dt>更新</dt><dd class="muted">${esc(inst.updatedAt || '—')}</dd>
+    </dl>`;
+
+  const showingVersion = state.drawerVersion;
+  const varsToShow = showingVersion ? (state.drawerVersionVars || []) : (state.drawerVars || []);
+
+  const vars = varsToShow.map((v) => {
+    const editing = !showingVersion && state.editing && state.editing.key === v.key;
+    const revealedVal = showingVersion
+      ? (state.revealedHist || {})[v.key]
+      : (state.revealed && state.revealed[`${v.key}`]);
+    const cell = editing
+      ? `<input class="cell" data-act="drawer-edit-input" value="${esc(state.editing.draft)}" autofocus>
+         <label class="muted" style="font-size:11px;display:inline-flex;gap:4px;align-items:center;margin-top:3px">
+           <input type="checkbox" data-act="drawer-edit-secret" ${state.editing.secret ? 'checked' : ''}> 存到密钥文件
+         </label>`
+      : `<td class="v ${v.isSecret ? (revealedVal ? 'revealed' : 'secret') : ''}"
+             ${showingVersion ? '' : `data-act="drawer-copy" data-key="${esc(v.key)}" data-ref="${esc(v.secretRef || '')}"
+             title="点击复制${v.isSecret ? '（密钥）' : ''}"`}>
+           ${revealedVal ? esc(revealedVal) : (v.isSecret ? (v.masked || '••••••••') : esc(v.value))}
+         </td>`;
+    const actions = editing
+      ? `<td class="a"><button class="act" data-act="drawer-edit-save" title="保存">${IC.check}</button>
+         <button class="act" data-act="drawer-edit-cancel" title="取消">${IC.x}</button></td>`
+      : `<td class="a">
+           ${v.isSecret ? `<button class="act" data-act="${showingVersion ? 'hist-reveal' : 'drawer-reveal'}"
+             data-key="${esc(v.key)}" data-ref="${esc(v.secretRef)}"
+             title="${showingVersion ? '显示这一版的明文' : '显示明文'}">${IC.eye}</button>` : ''}
+           ${showingVersion ? '' : `<button class="act" data-act="drawer-copy" data-key="${esc(v.key)}" data-ref="${esc(v.secretRef || '')}" title="复制">${IC.copy}</button>
+           <button class="act" data-act="drawer-edit" data-key="${esc(v.key)}" title="编辑">${IC.pencil}</button>
+           <button class="act danger" data-act="drawer-del" data-key="${esc(v.key)}" title="删除">${IC["trash-2"]}</button>`}
+         </td>`;
+    return `<tr>
+      <td class="k">${esc(v.key)}</td>${cell}${actions}
+    </tr>`;
+  }).join('');
+
+  $('#drawer').innerHTML = `
+    <div class="drawer-head">
+      <div style="flex:1">
+        <h2 class="drawer-title">${esc(m.name)}</h2>
+        <div class="drawer-meta">
