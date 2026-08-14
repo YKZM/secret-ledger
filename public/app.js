@@ -2898,3 +2898,103 @@ function renderDrawer() {
       <div style="flex:1">
         <h2 class="drawer-title">${esc(m.name)}</h2>
         <div class="drawer-meta">
+          ${m.type ? `<span class="tag">${esc(m.type)}</span>` : ''}
+          ${(m.tags || []).map((t) => `<span class="tag">${esc(t)}</span>`).join('')}
+          <span class="muted">${esc(m.slug)}</span>
+        </div>
+      </div>
+      <button class="icon-btn" data-act="drawer-close">${IC.x}</button>
+    </div>
+    <div class="drawer-body">
+      ${envs.length ? `<div class="env-tabs-row">
+        <div class="env-tabs">${tabs}</div>
+        <button class="btn sm" data-act="status-diff" data-slug="${esc(m.slug)}" data-env="${esc(cur)}"
+          title="和基线环境比一比，差在哪">${IC["arrow-left-right"]} 与基线的差异</button>
+      </div>` : '<div class="empty">还没有环境变量文件</div>'}
+      ${metaBlock}
+      ${showingVersion ? `<div class="version-banner">
+        <span>正在查看历史版本 <b>${esc(showingVersion)}</b>（只读）</span>
+        <button class="btn sm" data-act="hist-close">回到当前</button>
+      </div>` : ''}
+      ${varsToShow.length ? `
+        <div class="spread" style="margin-bottom:6px">
+          <span class="section-title" style="margin:0">变量 ${showingVersion
+            ? `（版本 ${esc(showingVersion)}）` : `(${(state.drawerVars || []).length})`}</span>
+          ${showingVersion ? '' : '<button class="btn sm" data-act="drawer-add">' + IC.plus + ' 添加变量</button>'}
+        </div>
+        <table class="vars">
+          <tbody>${vars}</tbody>
+        </table>` : ''}
+      ${state.drawerVersionDiff ? renderVersionDiffBlock() : ''}
+      ${renderHistoryBlock()}
+      ${renderSchemaBlock()}
+    </div>
+    <div class="drawer-foot">
+      <button class="btn sm" data-act="drawer-copyall">复制变量表</button>
+      <button class="btn sm" data-act="drawer-export">导出此环境</button>
+      <button class="btn sm" data-act="drawer-meta">编辑元数据</button>
+    </div>`;
+}
+
+// ---------------------------------------------------------------- 变更历史
+
+function renderHistoryBlock() {
+  const h = state.drawerHistory;
+  if (!h) return '';
+  const versions = h.versions || [];
+
+  if (!versions.length) {
+    return `<div class="section-title">变更历史</div>
+      <div class="muted hist-empty">还没有历史记录 —— 改一次就会记下一版，之后随时能回看。</div>`;
+  }
+
+  const rows = versions.map((v, i) => {
+    const delta = [
+      v.added ? `<b class="add">+${v.added}</b>` : '',
+      v.removed ? `<b class="del">−${v.removed}</b>` : '',
+      v.changed ? `<b class="mod">~${v.changed}</b>` : '',
+    ].join('');
+    const open = state.drawerHistDiff && state.drawerHistDiff.id === v.id;
+    return `<div class="hist-row ${state.drawerVersion === v.id ? 'on' : ''} ${open ? 'open' : ''}"
+      data-act="hist-toggle" data-id="${esc(v.id)}">
+      <span class="hist-caret">${open ? '▾' : '▸'}</span>
+      <span class="mono hist-id">${esc(v.id)}</span>
+      <span class="mono hist-time">${esc(fmtTime(v.at))}</span>
+      <span class="hist-sum">${esc(v.summary || v.action)}</span>
+      <span class="hist-delta">${delta}</span>
+      ${v.secretChanged ? `<span class="badge warn" title="这一版动过密钥">${KEYICON}</span>` : ''}
+      ${v.recovered ? '<span class="badge" title="索引里缺了这一条，是从磁盘上的快照补回来的">补回</span>' : ''}
+      <button class="act" data-act="hist-open" data-id="${esc(v.id)}" title="看那一版长什么样">▤</button>
+    </div>${open ? renderHistExpansion(v.id) : ''}`;
+  }).join('');
+
+  const drift = h.current && h.current.externallyModified
+    ? `<div class="inline-note warn">这个文件被工具之外改过，历史里记的是最后一次由 mw 写入的样子。</div>`
+    : '';
+
+  // 索引健康度：索引坏了但快照还在，就得让人看见 —— 不然历史会静悄悄地少掉
+  const ih = h.indexHealth || {};
+  const health = ih.corrupt
+    ? `<div class="inline-note warn">历史索引读不出来（${esc(ih.error || '解析失败')}）。
+        已经从磁盘上的 ${ih.onDisk} 个快照补回 ${ih.recovered} 条，版本号继续往后走 —— 旧的快照不会被覆盖。</div>`
+    : (ih.recovered
+      ? `<div class="inline-note">索引里少了 ${ih.recovered} 条，已从磁盘上的快照补回。</div>`
+      : '');
+
+  return `<div class="section-title">变更历史 <span class="muted" style="font-weight:400">${versions.length} 版</span>
+    <button class="btn sm" data-act="tm-open" title="在全局时间轴上看所有组件的改动" style="float:right">${IC.history} 时间轴</button>
+    <button class="btn sm" data-act="patch-open" data-slug="${esc(state.drawer.slug)}"
+      data-env="${esc(state.drawer.env)}" style="float:right;margin-right:6px">推到别的环境</button></div>
+    ${drift}
+    ${health}
+    <div class="hist-list">${rows}</div>
+    ${state.drawerVersion ? renderVersionActions() : ''}`;
+}
+
+/**
+ * 某一版就地展开：这一版**自己**改了什么。
+ *
+ * 密钥在服务端解算过，这里只拿得到 ref 名字 —— 明文一个字都不回传。
+ * 同一个 ref 但值变了（密码轮换）单独标出来，不然看着像「没变」。
+ */
+function renderHistExpansion(id) {
