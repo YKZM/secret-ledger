@@ -2998,3 +2998,103 @@ function renderHistoryBlock() {
  * 同一个 ref 但值变了（密码轮换）单独标出来，不然看着像「没变」。
  */
 function renderHistExpansion(id) {
+  const d = state.drawerHistDiff;
+  if (!d || d.id !== id) return '';
+  if (d.loading) return '<div class="hist-exp"><span class="muted">正在算…</span></div>';
+  if (d.error) return `<div class="hist-exp"><span class="muted">${esc(d.error)}</span></div>`;
+  const rows = d.data.rows || [];
+  if (!rows.length) {
+    return '<div class="hist-exp"><span class="muted">这一版没有改动任何键</span></div>';
+  }
+  const body = rows.map((r) => {
+    const op = !r.inA ? 'add' : !r.inB ? 'del' : 'mod';
+    const mark = op === 'add' ? '+' : op === 'del' ? '−' : '~';
+    let text;
+    if (op === 'add') {
+      text = r.bRef ? `${KEYICON} ${esc(r.bRef)}` : esc(r.b ?? '（空）');
+    } else if (op === 'del') {
+      text = r.aRef ? `${KEYICON} ${esc(r.aRef)}` : esc(r.a ?? '（空）');
+    } else if (r.isSecret) {
+      text = r.aRef === r.bRef
+        ? `${KEYICON} ${esc(r.aRef)} <i>值变了</i>`
+        : `${KEYICON} ${esc(r.aRef)} <i>→</i> ${KEYICON} ${esc(r.bRef)}`;
+    } else {
+      text = `${esc(r.a ?? '（空）')} <i>→</i> ${esc(r.b ?? '（空）')}`;
+    }
+    return `<div class="hx ${op}">
+      <span class="hx-op">${mark}</span>
+      <span class="hx-k mono">${esc(r.key)}</span>
+      <span class="hx-v mono">${text}</span>
+    </div>`;
+  }).join('');
+  const prev = d.data.prevId ? `对比上一版 ${esc(d.data.prevId)}` : '这是第一版，全是新增';
+  return `<div class="hist-exp">
+    <div class="hist-exp-head">${prev} · ${d.data.rows.length} 处改动</div>
+    ${body}
+  </div>`;
+}
+
+function renderVersionActions() {
+  const versions = state.drawerHistory.versions || [];
+  const idx = versions.findIndex((v) => v.id === state.drawerVersion);
+  const v = versions[idx];
+  const prev = versions[idx + 1];   // 列表新的在前，prev 就是「上一版」
+  if (!v) return '';
+  if (state.rollback) return renderRollbackBand();
+  return `<div class="hist-actions">
+    ${prev ? `<button class="btn sm" data-act="hist-diff" data-id="${esc(v.id)}" data-prev="${esc(prev.id)}">
+      对比上一版</button>` : ''}
+    <button class="btn sm" data-act="hist-rollback" data-id="${esc(v.id)}">回滚到这一版</button>
+    <button class="btn sm" data-act="patch-open" data-slug="${esc(state.drawer.slug)}"
+      data-env="${esc(state.drawer.env)}" data-id="${esc(v.id)}">推到别的环境</button>
+    <button class="btn sm" data-act="hist-close">回到当前</button>
+  </div>`;
+}
+
+/**
+ * 回滚沙盘。
+ *
+ * 关键在于：**密钥文件是全局一份**。
+ * 点一下回滚 prod 的某个版本，旧密码就写回密钥文件，
+ * dev 和 test 正在用的密码跟着一起变了 —— 而且你不会收到任何提示。
+ *
+ * 所以回滚之前先把影响面摊开：哪些键会变、哪些密钥会被连带改掉、影响哪些环境。
+ * 默认**只回滚配置**，密码要不要一起退回去得明确勾。
+ */
+function renderRollbackBand() {
+  const r = state.rollback;
+  if (!r) return '';
+  if (!r.preview) return '<div class="inline-note">正在算影响面…</div>';
+  const p = r.preview;
+  const chips = (p.affectedEnvs || []).map((e) => `<span class="rb-chip">${esc(e)}</span>`).join('');
+
+  const rows = (p.changes || []).map((c) => {
+    const from = c.isSecret
+      ? (c.fromRef ? `${KEYICON} ${c.fromRef}` : '（没有）')
+      : (c.from ?? '（没有）');
+    const to = c.isSecret
+      ? (c.toRef ? `${KEYICON} ${c.toRef}` : '（删掉）')
+      : (c.to ?? '（删掉）');
+    let action;
+    if (c.removing) action = '将删除';
+    else if (c.dangling) action = '将保留（密钥名已不存在）';
+    else if (c.isSecret && c.valueDiff) action = r.skipSecrets ? '配置不动·密码不动' : '密码将退回旧值';
+    else if (c.isSecret) action = r.skipSecrets ? '配置写入·密码不动' : '将写入';
+    else action = '将写入';
+    const flag = c.isSecret && c.valueDiff
+      ? ' <span class="muted">值和那一版不同</span>' : '';
+    return `<tr>
+      <td class="mono">${esc(c.key)}${c.isSecret ? ` <span class="muted">${KEYICON}</span>` : ''}</td>
+      <td class="mono">${esc(from)}${flag}</td>
+      <td class="mono">${esc(to)}</td>
+      <td class="muted">${esc(action)}</td>
+    </tr>`;
+  }).join('');
+
+  const warn = p.secretChanges
+    ? `<div class="inline-note warn">
+        本版含 <b>${p.secretChanges}</b> 个密钥改动。密钥文件是<b>全局一份</b> ——
+        回滚它们会同时改掉 ${chips || '（暂时没有别的环境在用）'}。
+      </div>`
+    : '<div class="inline-note">这一版没有动密钥 —— 回滚只影响配置。</div>';
+
