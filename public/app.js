@@ -3198,3 +3198,103 @@ function renderSchemaBlock() {
       <input class="cell" id="schema-ver" placeholder="如 v12" value="${esc(cur.schema || '')}">
       <input class="cell" id="schema-note" placeholder="这次改了什么" value="${esc(cur.note || '')}">
       <button class="btn sm" data-act="schema-save">保存</button>
+    </div>
+    ${h.length ? `<div class="schema-hist">${h.map((x) => `
+      <div><span class="mono">${esc(x.from || '—')} → ${esc(x.to || '—')}</span>
+        <span class="muted">${esc(x.note || '')}</span>
+        <span class="muted mono">${esc(fmtTime(x.at))}</span></div>`).join('')}</div>` : ''}`;
+}
+
+// ---------------------------------------------------------------- 跨环境补丁（扇出）
+
+/**
+ * 打开补丁工作台。
+ *
+ * 「prod 改完了，dev/test/staging 都要跟上」—— 这是真实的活。
+ * 一个一个目标推，每次都要重看一遍冲突，而且每个目标的冲突点还不一样。
+ *
+ * 所以这里不做「选一个目标 → 看一堆卡片」，而是摊成一张表：
+ * **行 = 改动的键，列 = 目标环境，格子 = 会怎样**。
+ *
+ *   REDIS_HOST       ● 干净      ● 干净      ◐ 冲突
+ *   REDIS_PORT       = 已相同    ● 干净      ● 干净
+ *   REDIS_PASSWORD   ● 干净      ● 干净      ● 干净
+ *
+ * 冲突在格子里点开就地拍板；顶上一排「全用源的 / 全用目标的 / 全跳过」
+ * 一次处理所有目标 —— 这才是最常见的诉求。
+ *
+ * 目标可以是**别的组件**的环境：「Redis 改了地址，Nginx 里写死的
+ * upstream 也得跟着改」是同一类活。
+ */
+async function openPatch(slug, sourceEnv, versionId) {
+  const [hist, all] = await Promise.all([
+    api('GET', `/api/components/${slug}/envs/${sourceEnv}/versions`),
+    api('GET', '/api/components'),
+  ]);
+  const versions = hist.versions || [];
+  if (!versions.length) { toast('这个环境还没有历史版本，先改一次再来', 'warn'); return; }
+
+  const to = versionId && versions.find((v) => v.id === versionId) ? versionId : versions[0].id;
+  const pos = versions.findIndex((v) => v.id === to);
+  const from = pos >= 0 && pos + 1 < versions.length ? versions[pos + 1].id : '';
+
+  // 目标候选：全仓库的 组件×环境
+  const candidates = (all.rows || [])
+    .map((r) => ({ slug: r.slug, name: r.name, env: r.env }))
+    .filter((c) => !(c.slug === slug && c.env === sourceEnv));
+
+  // 默认目标：同一个组件的其它环境
+  const defaults = candidates
+    .filter((c) => c.slug === slug)
+    .map((c) => ({ slug: c.slug, env: c.env }));
+
+  state.patch = {
+    slug,
+    sourceEnv,
+    fromId: from,
+    toId: to,
+    versions,
+    candidates,
+    targets: defaults,
+    plan: null,
+    resolutions: {},          // { 'slug::env': { 键: 处置 } }
+    defaultResolution: null,  // 批量处置：一次拍板所有目标
+    sel: null,                // 展开的格子 { slug, env, key }
+    pickerOpen: false,
+    filter: '',
+    busy: false,
+  };
+  $('#patch-overlay').hidden = false;
+  renderPatchControls();
+  await loadPatchPlan();
+}
+
+/** 目标的唯一标识。 */
+function tkey(slug, env) { return `${slug}::${env}`; }
+
+function renderPatchControls() {
+  const p = state.patch;
+  if (!p) return;
+  const opt = (v, sel, label) =>
+    `<option value="${esc(v)}"${v === sel ? ' selected' : ''}>${esc(label || v)}</option>`;
+  // 区间下拉：from 是「更早的一版」，to 是「要推的那一版」
+  $('#patch-from').innerHTML = p.versions.map((v) =>
+    opt(v.id, p.fromId, `${v.id} · ${v.summary || v.action}`)).join('');
+  $('#patch-to').innerHTML = p.versions.map((v) =>
+    opt(v.id, p.toId, `${v.id} · ${v.summary || v.action}`)).join('');
+
+  // 目标 chip —— 它们同时就是矩阵的列头
+  $('#patch-targets').innerHTML = p.targets.length
+    ? p.targets.map((t) => `<span class="fan-chip">${esc(t.slug === p.slug ? t.env : `${t.slug}/${t.env}`)}
+        <button class="fan-x" data-act="patch-target-del" data-slug="${esc(t.slug)}" data-env="${esc(t.env)}" title="拿掉这个目标">${IC.x}</button>
+      </span>`).join('')
+    : '<span class="muted">还没选目标</span>';
+
+  // 批量处置：最常用的诉求是「全都一样处理」
+  $('#patch-bulk').innerHTML = p.targets.length
+    ? (p.defaultResolution
+      ? `<span class="fan-bulk-on">默认：${esc(pickLabel(p.defaultResolution))}</span>
+         <button class="btn sm" data-act="patch-bulk" data-res="">清空</button>`
+      : `<button class="btn sm" data-act="patch-bulk" data-res="theirs">全用源的</button>
+         <button class="btn sm" data-act="patch-bulk" data-res="ours">全用目标的</button>
+         <button class="btn sm" data-act="patch-bulk" data-res="skip">全跳过</button>`)
