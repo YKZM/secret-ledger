@@ -3098,3 +3098,103 @@ function renderRollbackBand() {
       </div>`
     : '<div class="inline-note">这一版没有动密钥 —— 回滚只影响配置。</div>';
 
+  return `<div class="rb-band">
+    <div class="rb-head">
+      <span class="rb-title">回滚到 ${esc(p.version)}</span>
+      <span class="muted">${(p.changes || []).length} 个键会变</span>
+    </div>
+    ${warn}
+    <label class="rb-check">
+      <input type="checkbox" data-act="rb-secrets" ${r.skipSecrets ? 'checked' : ''}>
+      <span>只回滚配置，不回滚密码</span>
+    </label>
+    ${p.secretChanges && !r.skipSecrets
+      ? `<div class="inline-note warn">会把旧密码写回密钥文件，波及 ${chips}。</div>` : ''}
+    <table class="grid compact rb-table">
+      <thead><tr><th>变量</th><th>现在</th><th>回滚后</th><th>动作</th></tr></thead>
+      <tbody>${rows || '<tr><td colspan="4" class="muted">没有差异</td></tr>'}</tbody>
+    </table>
+    <div class="rb-actions">
+      <button class="btn sm" data-act="rb-cancel">取消</button>
+      <button class="btn primary sm" data-act="rb-apply">
+        ${r.skipSecrets ? '回滚（只改配置）' : `回滚并改密码（影响 ${(p.affectedEnvs || []).length} 个环境）`}
+      </button>
+    </div>
+  </div>`;
+}
+
+/** 打开回滚沙盘 —— 先算影响面，不直接落盘。 */
+async function openRollback(id) {
+  state.rollback = { id, preview: null, skipSecrets: true };
+  renderDrawer();
+  try {
+    const p = await api('POST',
+      `/api/components/${encodeURIComponent(state.drawer.slug)}/envs/${encodeURIComponent(state.drawer.env)}/rollback/preview`,
+      { id });
+    if (!state.rollback || state.rollback.id !== id) return;
+    state.rollback.preview = p;
+  } catch (e) {
+    state.rollback = null;
+    toast(e.message || '算不出影响面', 'warn');
+  }
+  renderDrawer();
+}
+
+/** 真的回滚。 */
+async function applyRollback() {
+  const r = state.rollback;
+  if (!r || !r.preview) return;
+  try {
+    const json = await api('POST',
+      `/api/components/${encodeURIComponent(state.drawer.slug)}/envs/${encodeURIComponent(state.drawer.env)}/rollback`,
+      { id: r.id, skipSecrets: r.skipSecrets });
+    state.rollback = null;
+    state.drawerVersion = null;
+    state.drawerVersionVars = null;
+    state.drawerVersionDiff = null;
+    await refreshDrawerVars();
+    await loadDrawerHistory();
+    renderDrawer();
+    if (json.affectedEnvs && json.affectedEnvs.length) {
+      toast(`已回滚到 ${r.id}（记为 ${json.version}）。密码同时改掉了：${json.affectedEnvs.join('、')}`, 'warn');
+    } else {
+      toast(`已回滚到 ${r.id}（记为 ${json.version}），密码没动`, 'ok');
+    }
+  } catch (e) {
+    toast(e.message || '回滚失败', 'warn');
+  }
+}
+
+function renderVersionDiffBlock() {
+  const d = state.drawerVersionDiff;
+  if (!d) return '';
+  const diffRows = d.rows.filter((r) => r.diff);
+  const cell = (r, side) => {
+    if (!r.isSecret) return esc(r[side] ?? '—');
+    const ref = r[side === 'a' ? 'aRef' : 'bRef'];
+    return ref ? `<span class="mono">${esc(ref)}</span>` : '—';
+  };
+  return `<div class="version-diff">
+    <div class="section-title" style="margin:0">这一版 vs 上一版
+      <span class="muted" style="font-weight:400">${d.diffCount} 处不同</span></div>
+    <table class="grid compact">
+      <thead><tr><th>变量</th><th>${esc(d.from)}</th><th>${esc(d.to)}</th></tr></thead>
+      <tbody>${diffRows.map((r) => `<tr>
+        <td class="mono">${esc(r.key)}${r.isSecret ? ` <span class="muted">${KEYICON} 值不同</span>` : ''}</td>
+        <td class="mono">${cell(r, 'a')}</td>
+        <td class="mono">${cell(r, 'b')}</td>
+      </tr>`).join('') || '<tr><td colspan="3" class="muted">两版内容完全一致</td></tr>'}</tbody>
+    </table>
+  </div>`;
+}
+
+function renderSchemaBlock() {
+  const s = state.drawerSchema;
+  if (!s) return '';
+  const h = s.history || [];
+  const cur = s.current || {};
+  return `<div class="section-title">schema / 迁移版本</div>
+    <div class="schema-row">
+      <input class="cell" id="schema-ver" placeholder="如 v12" value="${esc(cur.schema || '')}">
+      <input class="cell" id="schema-note" placeholder="这次改了什么" value="${esc(cur.note || '')}">
+      <button class="btn sm" data-act="schema-save">保存</button>
