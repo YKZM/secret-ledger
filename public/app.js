@@ -3298,3 +3298,103 @@ function renderPatchControls() {
       : `<button class="btn sm" data-act="patch-bulk" data-res="theirs">全用源的</button>
          <button class="btn sm" data-act="patch-bulk" data-res="ours">全用目标的</button>
          <button class="btn sm" data-act="patch-bulk" data-res="skip">全跳过</button>`)
+    : '';
+
+  $('#wb-sub').textContent =
+    `${p.slug} / ${p.sourceEnv} 的 ${p.fromId || '空'} → ${p.toId}  ⇒  ${p.targets.length} 个目标`;
+
+  $('#wb-picker').hidden = !p.pickerOpen;
+  if (p.pickerOpen) renderPatchPicker();
+}
+
+/** 目标选择面板：就地展开的一列，不是弹窗。 */
+function renderPatchPicker() {
+  const p = state.patch;
+  const q = (p.filter || '').trim().toLowerCase();
+  const have = new Set(p.targets.map((t) => tkey(t.slug, t.env)));
+  const list = p.candidates.filter((c) =>
+    !q || `${c.name} ${c.slug} ${c.env}`.toLowerCase().includes(q));
+  $('#wb-picker-list').innerHTML = list.length
+    ? list.map((c) => {
+      const on = have.has(tkey(c.slug, c.env));
+      return `<button class="wb-pick-row${on ? ' on' : ''}" data-act="patch-target-toggle" data-slug="${esc(c.slug)}" data-env="${esc(c.env)}">
+          <span class="wb-pick-check">${on ? '✓' : ''}</span>
+          <span class="wb-pick-name">${esc(c.name)}</span>
+          <span class="wb-pick-env mono">${esc(c.env)}</span>
+        </button>`;
+    }).join('')
+    : '<div class="wb-empty">没有匹配的环境</div>';
+}
+
+async function loadPatchPlan() {
+  const p = state.patch;
+  if (!p) return;
+  if (!p.targets.length) { p.plan = null; renderPatchPanel(); return; }
+  p.busy = true;
+  renderPatchPanel();
+  try {
+    const body = { toId: p.toId, targets: p.targets };
+    if (p.fromId) body.fromId = p.fromId;
+    const json = await api('POST', `/api/components/${p.slug}/envs/${p.sourceEnv}/patch/fanout/preview`, body);
+    p.plan = json;
+    // 换区间/换目标后，之前定过的处置要清掉 —— 冲突的键可能都变了
+    for (const [tk, res] of Object.entries(p.resolutions)) {
+      const t = json.targets.find((x) => tkey(x.slug, x.env) === tk);
+      if (!t) { delete p.resolutions[tk]; continue; }
+      for (const k of Object.keys(res)) {
+        const cell = (t.cells || {})[k];
+        if (!cell || cell.status !== 'conflict') delete res[k];
+      }
+    }
+  } catch (e) {
+    p.plan = null;
+    toast(e.message || '补丁预览失败', 'warn');
+  }
+  p.busy = false;
+  renderPatchPanel();
+}
+
+/** 一侧的值怎么显示。密钥只给 ref 名，不给明文。 */
+function sideText(side) {
+  if (!side) return { text: '（没有）', secret: false };
+  if (side.secret) return { text: `${KEYICON} ${side.ref}`, secret: true };
+  return { text: side.value, secret: false };
+}
+
+/** 矩阵的一个格子：状态 + 目标现在的值。 */
+function fanCell(p, row, target) {
+  if (target.error) {
+    return `<td class="fan-c err" title="${esc(target.error)}"><span class="fan-dot"></span><span class="fan-v">${esc(target.error)}</span></td>`;
+  }
+  const cell = (target.cells || {})[row.key];
+  if (!cell) {
+    const cross = target.slug !== p.slug;
+    return `<td class="fan-c none"${cross ? ' title="跨组件目标：只搬同名的键"' : ''}>
+      <span class="fan-dot"></span><span class="fan-v">${cross ? '不同名' : '—'}</span></td>`;
+  }
+  const resolved = p.resolutions[tkey(target.slug, target.env)] || {};
+  const res = resolved[row.key] || (cell.status === 'conflict' ? '' : 'theirs');
+  const ours = cell.ours ? (cell.ours.secret ? `${KEYICON} ${cell.ours.ref}` : cell.ours.display) : '（没有）';
+  const cls = cell.status === 'clean' ? 'clean'
+    : cell.status === 'noop' ? 'noop'
+      : cell.status === 'conflict' ? 'conf' : 'none';
+  const lbl = cell.status === 'clean' ? '可应用'
+    : cell.status === 'noop' ? '已相同'
+      : cell.status === 'conflict' ? (res ? pickLabel(res) : '冲突') : '—';
+  // 「已相同」不用再显示一遍值 —— 值和状态是同一件事
+  const v = cell.status === 'noop' ? '' : ours;
+  return `<td class="fan-c ${cls}" data-act="patch-cell" data-slug="${esc(target.slug)}" data-env="${esc(target.env)}" data-key="${esc(row.key)}">
+    <span class="fan-dot"></span>
+    ${v ? `<span class="fan-v">${esc(v)}</span>` : ''}
+    <span class="fan-lbl">${esc(lbl)}</span>
+  </td>`;
+}
+
+/** 展开的一行：源的变化 + 每个目标各自的处置。 */
+function fanDetail(p, row) {
+  const targets = p.plan.targets || [];
+  const srcBase = row.base ? (row.base.secret ? `${KEYICON} ${row.base.ref}` : row.base.display) : '（没有）';
+  const srcNew = row.theirs ? (row.theirs.secret ? `${KEYICON} ${row.theirs.ref}` : row.theirs.display) : '（删掉）';
+  const cols = targets.map((t) => {
+    const cell = (t.cells || {})[row.key];
+    if (!cell) return '';
