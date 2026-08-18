@@ -3398,3 +3398,103 @@ function fanDetail(p, row) {
   const cols = targets.map((t) => {
     const cell = (t.cells || {})[row.key];
     if (!cell) return '';
+    const resolved = p.resolutions[tkey(t.slug, t.env)] || {};
+    const res = resolved[row.key] || (cell.status === 'conflict' ? '' : 'theirs');
+    const ours = cell.ours ? (cell.ours.secret ? `${KEYICON} ${cell.ours.ref}` : cell.ours.display) : '（没有）';
+    const theirs = cell.theirs ? (cell.theirs.secret ? `${KEYICON} ${cell.theirs.ref}` : cell.theirs.display) : '（删掉）';
+    const pick = cell.status === 'conflict'
+      ? `<div class="wb-pick">
+          <button class="pick${res === 'theirs' ? ' on' : ''}" data-act="patch-resolve" data-slug="${esc(t.slug)}" data-env="${esc(t.env)}" data-key="${esc(row.key)}" data-res="theirs">用源的</button>
+          <button class="pick${res === 'ours' ? ' on' : ''}" data-act="patch-resolve" data-slug="${esc(t.slug)}" data-env="${esc(t.env)}" data-key="${esc(row.key)}" data-res="ours">用目标的</button>
+          <button class="pick${res === 'skip' ? ' on' : ''}" data-act="patch-resolve" data-slug="${esc(t.slug)}" data-env="${esc(t.env)}" data-key="${esc(row.key)}" data-res="skip">跳过</button>
+        </div>`
+      : `<div class="wb-note muted">${esc(cell.status === 'noop' ? '目标已经和源一样，不用动' : '目标没动过这个键，可以直接改')}</div>`;
+    return `<div class="fan-exp-col">
+        <div class="fan-exp-t">${esc(t.slug === p.slug ? t.env : `${t.slug}/${t.env}`)}</div>
+        <div class="fan-exp-flow">
+          <span class="wb-old${cell.ours && cell.ours.secret ? ' sec' : ''}">${esc(ours)}</span>
+          <span class="wb-arrow">→</span>
+          <span class="wb-new${cell.theirs && cell.theirs.secret ? ' sec' : ''}">${esc(theirs)}</span>
+        </div>
+        <div class="wb-note muted">${esc(cell.reason || '')}</div>
+        ${pick}
+      </div>`;
+  }).join('');
+  return `<tr class="fan-detail-row"><td colspan="${targets.length + 1}">
+    <div class="fan-exp">
+      <div class="fan-exp-src">
+        <span class="muted">源</span>
+        <span class="wb-old">${esc(srcBase)}</span>
+        <span class="wb-arrow">→</span>
+        <span class="wb-new">${esc(srcNew)}</span>
+        ${row.warn ? `<span class="wb-warn">⚠ ${esc(row.warn)}</span>` : ''}
+      </div>
+      <div class="fan-exp-cols">${cols}</div>
+    </div>
+  </td></tr>`;
+}
+
+function renderPatchPanel() {
+  const p = state.patch;
+  const body = $('#patch-body');
+  const stats = $('#patch-stats');
+  const applyBtn = $('#patch-apply');
+  if (!p) return;
+
+  const reset = (html) => {
+    body.innerHTML = html;
+    stats.innerHTML = '';
+    applyBtn.disabled = true;
+    applyBtn.textContent = '应用';
+  };
+
+  if (!p.targets.length) {
+    reset(`<div class="wb-empty">先选目标环境。<br>
+      <span class="muted">补丁是把「源环境这一段区间的改动」搬到别的地方去。点上面的「＋ 加目标」。</span></div>`);
+    return;
+  }
+  if (p.busy && !p.plan) { reset('<div class="wb-empty">正在算…</div>'); return; }
+  if (!p.plan) { reset('<div class="wb-empty">算不出补丁。源环境可能还没有历史版本。</div>'); return; }
+
+  const rows = p.plan.rows || [];
+  const targets = p.plan.targets || [];
+
+  if (!rows.length) {
+    reset(`<div class="wb-empty">这个区间没有改动。<br>
+      <span class="muted">换个源区间试试 —— 比如把「从」往更早挪一版。</span></div>`);
+    stats.innerHTML = '<span class="muted">没有要改的东西</span>';
+    return;
+  }
+
+  const head = `<tr>
+    <th class="fan-k">改动</th>
+    ${targets.map((t) => `<th class="fan-t">${esc(t.slug === p.slug ? t.env : `${t.slug}/${t.env}`)}${
+      t.slug === p.slug ? '' : '<span class="fan-cross" title="跨组件目标：只搬同名的键">跨</span>'}</th>`).join('')}
+  </tr>`;
+
+  const bodyRows = rows.map((r) => {
+    const open = p.sel && p.sel.key === r.key;
+    const cells = targets.map((t) => fanCell(p, r, t)).join('');
+    return `<tr class="fan-row${open ? ' open' : ''}">
+      <th class="fan-k">
+        <span class="mono fan-key">${esc(r.key)}</span>
+        ${r.kind === 'secret' ? `<span class="badge">${KEYICON}</span>` : ''}
+        ${r.op === 'delete' ? '<span class="badge warn">删</span>' : ''}
+        ${r.warn ? `<span class="fan-warn" title="${esc(r.warn)}">⚠</span>` : ''}
+      </th>
+      ${cells}
+    </tr>${open ? fanDetail(p, r) : ''}`;
+  }).join('');
+
+  body.innerHTML = `<table class="fan"><thead>${head}</thead><tbody>${bodyRows}</tbody></table>`;
+
+  // 汇总：可应用 / 冲突 / 已相同，以及还没拍板的冲突
+  let clean = 0; let noop = 0; let conf = 0; let unresolved = 0;
+  for (const t of targets) {
+    const st = t.stats || {};
+    clean += st.clean || 0; noop += st.noop || 0; conf += st.conflict || 0;
+    const resolved = p.resolutions[tkey(t.slug, t.env)] || {};
+    for (const r of rows) {
+      const cell = (t.cells || {})[r.key];
+      if (cell && cell.status === 'conflict' && !(resolved[r.key] || p.defaultResolution)) unresolved++;
+    }
