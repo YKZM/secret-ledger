@@ -3498,3 +3498,103 @@ function renderPatchPanel() {
       const cell = (t.cells || {})[r.key];
       if (cell && cell.status === 'conflict' && !(resolved[r.key] || p.defaultResolution)) unresolved++;
     }
+  }
+  const dangling = p.plan.danglingSecrets || [];
+  stats.innerHTML = `
+    <span class="wb-stat ok">可应用 ${clean}</span>
+    ${conf ? `<span class="wb-stat ${unresolved ? 'conf' : 'ok'}">${unresolved ? '冲突待定' : '冲突已定'} ${conf}</span>` : ''}
+    ${noop ? `<span class="wb-stat noop">已相同 ${noop}</span>` : ''}
+    ${dangling.length ? `<span class="wb-stat conf">⚠ 密钥文件里没有 ${dangling.join('、')}</span>` : ''}
+    <span class="muted">${targets.length} 个目标</span>`;
+
+  applyBtn.disabled = unresolved > 0;
+  applyBtn.textContent = unresolved
+    ? `还有 ${unresolved} 处冲突没定`
+    : `推到 ${targets.length} 个环境`;
+}
+
+/** 处置方式的中文名。 */
+function pickLabel(res) {
+  return { theirs: '用源的', ours: '用目标的', skip: '跳过' }[res] || res;
+}
+
+async function applyPatchNow() {
+  const p = state.patch;
+  if (!p || !p.plan) return;
+  p.busy = true;
+  renderPatchPanel();
+  try {
+    const body = { toId: p.toId, targets: p.targets, resolutions: p.resolutions };
+    if (p.fromId) body.fromId = p.fromId;
+    if (p.defaultResolution) body.defaultResolution = p.defaultResolution;
+    const json = await api('POST', `/api/components/${p.slug}/envs/${p.sourceEnv}/patch/fanout/apply`, body);
+    closePatch();
+    const ok = json.results.filter((r) => r.ok);
+    const bad = json.results.filter((r) => !r.ok);
+    const items = ok.reduce((s, r) => s + r.applied, 0);
+    if (bad.length) {
+      toast(`推到 ${ok.length} 个环境（${items} 项），${bad.length} 个没推成：`
+        + bad.map((r) => `${r.slug}/${r.env} ${r.error}`).join('；'), 'warn');
+    } else {
+      toast(`已推到 ${ok.length} 个环境（${items} 项改动）`, 'ok');
+    }
+    await loadComponents();
+    if (state.drawer && state.drawer.slug === p.slug) {
+      await openDrawer(p.slug, state.drawer.env);
+    }
+  } catch (e) {
+    p.busy = false;
+    renderPatchPanel();
+    toast(e.message || '应用失败', 'warn');
+  }
+}
+
+function closePatch() {
+  state.patch = null;
+  $('#patch-overlay').hidden = true;
+}
+
+// ---------------------------------------------------------------- 时间机器
+
+/**
+ * 时间机器：一条横轴切时间，泳道切组件。
+ *
+ * 关键设计：**拖动游标时不发请求**。
+ * 时间轴的数据（lanes + events）一次拉回来，客户端自己算「那一刻是哪一版」。
+ * 拖起来才不会卡 —— 每一次 mousemove 都打服务端是没法用的。
+ *
+ * （服务端也有同样的计算，见 src/timeline.js 的 stateAt()，
+ *   供 CLI / 其它客户端用；前端复制了 8 行，因为 public/ 是独立的静态目录。）
+ */
+async function openTimeline() {
+  const box = $('#tm-overlay');
+  box.hidden = false;
+  $('#tm-lanes').innerHTML = '<div class="empty">正在拉时间轴…</div>';
+  $('#tm-detail').innerHTML = '';
+  $('#tm-events').innerHTML = '';
+  let d;
+  try {
+    d = await api('GET', '/api/timeline');
+  } catch (e) {
+    toast(e.message, 'err');
+    box.hidden = true;
+    return;
+  }
+  const fromMs = Date.parse(d.from);
+  const toMs = Date.parse(d.to);
+  state.tm = {
+    lanes: d.lanes || [],
+    events: d.events || [],
+    days: d.days || [],
+    fromMs,
+    toMs,
+    span: Math.max(1, toMs - fromMs),
+    pos: 1,              // 0 = 最开始，1 = 现在
+    sel: null,           // 选中的版本 { slug, env, id }
+    drag: false,
+    pin: null,           // 钉住的那一刻（ISO）—— 时间对比的起点
+    diff: null,          // 钉住之后的对比结果
+    diffBusy: false,
+  };
+  if (!state.tm.lanes.length) {
+    $('#tm-lanes').innerHTML = '<div class="empty"><b>还没有任何版本记录</b>改一次东西，时间轴就有内容了</div>';
