@@ -3598,3 +3598,103 @@ async function openTimeline() {
   };
   if (!state.tm.lanes.length) {
     $('#tm-lanes').innerHTML = '<div class="empty"><b>还没有任何版本记录</b>改一次东西，时间轴就有内容了</div>';
+    $('#tm-sub').textContent = '改一次东西，时间轴就有内容了';
+    return;
+  }
+  renderTimeline();
+}
+
+/** 游标所在时刻（毫秒）。 */
+function tmNowMs() {
+  const tm = state.tm;
+  return tm.fromMs + tm.span * tm.pos;
+}
+
+function tmStamp(ms) {
+  const d = new Date(ms);
+  const p = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
+function tmShortStamp(ms) {
+  const d = new Date(ms);
+  const p = (n) => String(n).padStart(2, '0');
+  return `${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
+function renderTimeline() {
+  const tm = state.tm;
+  if (!tm) return;
+
+  // ── 刻度：跨度不同，刻度粒度也不同 ──
+  // 十分钟的跨度用「天」做刻度就只剩一根线了 —— 那还不如不画。
+  const spanMs = tm.span;
+  const hours = spanMs / 3600000;
+  let stepMs; let mode;
+  if (hours < 3) { stepMs = Math.max(60000, Math.round(spanMs / 6 / 60000) * 60000); mode = 'hm'; }
+  else if (hours < 48) { stepMs = Math.max(3600000, Math.round(spanMs / 6 / 3600000) * 3600000); mode = 'hm'; }
+  else { stepMs = Math.max(86400000, Math.ceil(spanMs / 86400000 / 8) * 86400000); mode = 'day'; }
+  const ticks = [];
+  for (let t = tm.fromMs; t <= tm.toMs; t += stepMs) ticks.push(t);
+  if (tm.toMs - (ticks[ticks.length - 1] || 0) > spanMs * 0.06) ticks.push(tm.toMs);
+  const hotDays = new Set(tm.days.map((x) => x.day));
+  $('#tm-ticks').innerHTML = ticks.map((t) => {
+    const iso = new Date(t).toISOString();
+    const d = new Date(t);
+    const label = mode === 'day'
+      ? iso.slice(5, 10).replace('-', '/')
+      : `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+    return `<span class="tm-tick${hotDays.has(iso.slice(0, 10)) ? ' hot' : ''}"
+      style="left:${((t - tm.fromMs) / tm.span) * 100}%">${esc(label)}</span>`;
+  }).join('');
+
+  // ── 泳道 ──
+  $('#tm-lanes-count').textContent = `${tm.lanes.length} 条`;
+  $('#tm-lanes').innerHTML = tm.lanes.map((lane) => {
+    const nodes = lane.versions.map((v) => {
+      const ms = Date.parse(v.at);
+      const left = ((ms - tm.fromMs) / tm.span) * 100;
+      const cls = ['tm-node'];
+      if (v.secretChanged) cls.push('secret');
+      return `<span class="${cls.join(' ')}" style="left:${left}%"
+        data-act="tm-node" data-slug="${esc(lane.slug)}" data-env="${esc(lane.env)}"
+        data-id="${esc(v.id)}" title="${esc(v.id + ' · ' + (v.summary || ''))}"></span>`;
+    }).join('');
+    return `<div class="tm-lane">
+      <div class="tm-lane-name">
+        <b>${esc(lane.name)}</b><span class="tm-lane-env">${esc(lane.env)}</span>
+      </div>
+      <div class="tm-lane-track">${nodes}</div>
+    </div>`;
+  }).join('');
+
+  tmUpdate();
+}
+
+/**
+ * 游标动了之后的刷新。
+ * 泳道的节点只切 class（不重建 DOM），所以拖动是流畅的。
+ */
+function tmUpdate() {
+  const tm = state.tm;
+  if (!tm) return;
+  const now = tmNowMs();
+  const at = new Date(now).toISOString();
+
+  $('#tm-fill').style.width = `${tm.pos * 100}%`;
+  $('#tm-handle').style.left = `${tm.pos * 100}%`;
+  $('#tm-handle').setAttribute('aria-valuenow', Math.round(tm.pos * 100));
+  $('#tm-stamp').textContent = tmStamp(now);
+  $('#tm-sub').textContent = tm.pos >= 1
+    ? '现在 —— 拖动游标往回看'
+    : '拖动游标，看仓库在那一刻长什么样';
+
+  // 节点：过去的填实，未来的空心
+  for (const node of $$('#tm-lanes .tm-node')) {
+    const lane = tm.lanes.find((l) => l.slug === node.dataset.slug && l.env === node.dataset.env);
+    const v = lane && lane.versions.find((x) => x.id === node.dataset.id);
+    if (!v) continue;
+    node.classList.toggle('past', Date.parse(v.at) <= now);
+    node.classList.toggle('sel', Boolean(tm.sel
+      && tm.sel.slug === node.dataset.slug
+      && tm.sel.env === node.dataset.env
