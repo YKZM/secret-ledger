@@ -3698,3 +3698,103 @@ function tmUpdate() {
     node.classList.toggle('sel', Boolean(tm.sel
       && tm.sel.slug === node.dataset.slug
       && tm.sel.env === node.dataset.env
+      && tm.sel.id === node.dataset.id));
+  }
+
+  // ── 详情面板 ──
+  renderTmDetail(now);
+
+  // ── 事件流：只放游标之前发生的 ──
+  const upto = tm.events.filter((e) => Date.parse(e.at) <= now);
+  const show = upto.slice(-60).reverse();
+  $('#tm-events-count').textContent = `${upto.length} 次改动`;
+  $('#tm-events').innerHTML = show.length ? show.map((e) => `
+    <div class="tm-event" data-act="tm-event" data-slug="${esc(e.slug)}" data-env="${esc(e.env)}"
+         data-id="${esc(e.id)}">
+      <span class="tm-ev-when">${esc(tmShortStamp(Date.parse(e.at)))}</span>
+      <span class="tm-ev-where">${esc(e.name)} <span class="muted">/ ${esc(e.env)}</span></span>
+      <span class="tm-ev-what">${esc(e.summary || e.action)}</span>
+      <span class="tm-ev-diff">${e.added ? `+${e.added} ` : ''}${e.removed ? `-${e.removed} ` : ''}${e.changed ? `~${e.changed}` : ''}${e.secretChanged ? ' ${KEYICON}' : ''}</span>
+    </div>`).join('') : '<div class="empty" style="padding:14px">这一刻之前还没有任何改动</div>';
+}
+
+function renderTmDetail(now) {
+  const tm = state.tm;
+  const box = $('#tm-detail');
+
+  // 钉住了某个时刻 → 先看两个时刻之间的全仓库差异
+  if (tm.pin) {
+    box.innerHTML = tm.diff ? renderTmDiff(tm.diff)
+      : '<div class="muted">正在算差异…</div>';
+    return;
+  }
+
+  // 选中某个版本 → 显示那一版
+  if (tm.sel) {
+    const lane = tm.lanes.find((l) => l.slug === tm.sel.slug && l.env === tm.sel.env);
+    const v = lane && lane.versions.find((x) => x.id === tm.sel.id);
+    if (v) {
+      const diffBits = [];
+      if (v.added) diffBits.push(`<span class="tm-stat add">+${v.added}</span>`);
+      if (v.removed) diffBits.push(`<span class="tm-stat del">-${v.removed}</span>`);
+      if (v.changed) diffBits.push(`<span class="tm-stat mod">~${v.changed}</span>`);
+      if (v.secretChanged) diffBits.push(`<span class="tm-stat mod">${KEYICON} 密钥</span>`);
+      box.innerHTML = `
+        <h4>${esc(lane.name)} <span class="muted">/ ${esc(lane.env)}</span></h4>
+        <div class="tm-when">${esc(v.id)} · ${esc(tmStamp(Date.parse(v.at)))}</div>
+        <div class="tm-stat-row">${diffBits.join('') || '<span class="tm-stat">无变化</span>'}</div>
+        <div class="tm-kv">${esc(v.summary || '（没有摘要）')}</div>
+        <button class="btn sm" data-act="tm-show" data-slug="${esc(lane.slug)}" data-env="${esc(lane.env)}"
+          data-id="${esc(v.id)}">看这一版</button>
+        <button class="btn sm" data-act="patch-open" data-slug="${esc(lane.slug)}" data-env="${esc(lane.env)}"
+          data-id="${esc(v.id)}">推到别的环境</button>
+        <div class="tm-note" style="margin-top:12px">
+          这一版之前还有 ${lane.versions.filter((x) => Date.parse(x.at) < Date.parse(v.at)).length} 次改动。</div>`;
+      return;
+    }
+  }
+
+  // 没选中 → 显示「截至此刻」的全局概览
+  const states = tm.lanes.map((lane) => {
+    let hit = null;
+    for (const v of lane.versions) {
+      if (Date.parse(v.at) <= now) hit = v; else break;
+    }
+    return { lane, hit };
+  });
+  const alive = states.filter((s) => s.hit);
+  const touched = alive.filter((s) => s.hit.added || s.hit.removed || s.hit.changed);
+  const secretTouched = alive.filter((s) => s.hit.secretChanged);
+
+  box.innerHTML = `
+    <h4>截至这一刻</h4>
+    <div class="tm-when">${esc(tmStamp(now))}</div>
+    <div class="tm-stat-row">
+      <span class="tm-stat">${alive.length} 个实例有状态</span>
+      ${touched.length ? `<span class="tm-stat mod">${touched.length} 个刚改过</span>` : ''}
+      ${secretTouched.length ? `<span class="tm-stat mod">${secretTouched.length} 个动过密钥</span>` : ''}
+    </div>
+    <div class="tm-note">
+      ${alive.length === 0
+        ? '这一刻之前什么都还没有。'
+        : '点泳道上的圆点看那一版，或点左边的事件跳过去。'}
+    </div>
+    ${alive.length ? `<div class="tm-kv" style="margin-top:12px">
+      ${alive.slice(0, 12).map((s) => `<div>
+        <b>${esc(s.lane.name)}</b> <span class="muted">/ ${esc(s.lane.env)}</span>
+        <span class="muted">${esc(s.hit.id)}</span>
+      </div>`).join('')}
+      ${alive.length > 12 ? `<div class="muted">…还有 ${alive.length - 12} 个</div>` : ''}
+    </div>` : ''}`;
+}
+
+/** 把游标跳到某个时刻（0..1 的位置）。 */
+function tmSetPos(pos) {
+  const tm = state.tm;
+  if (!tm) return;
+  tm.pos = Math.max(0, Math.min(1, pos));
+  tmUpdate();
+  // 钉住了 → 顺带算一下两个时刻之间的差异
+  if (tm.pin) tmRefreshDiff();
+}
+
