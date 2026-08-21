@@ -3898,3 +3898,103 @@ function renderTmDiff(d) {
   };
   if (!d || !d.lanes.length) {
     return `<h4>两个时刻之间</h4>
+      <div class="tm-when">${esc(tmStamp(Date.parse(d.from)))} → ${esc(tmStamp(Date.parse(d.to)))}</div>
+      <div class="tm-note">这段时间全仓库没有任何改动。</div>`;
+  }
+  const t = d.totals;
+  return `<h4>两个时刻之间</h4>
+    <div class="tm-when">${esc(tmStamp(Date.parse(d.from)))} → ${esc(tmStamp(Date.parse(d.to)))}</div>
+    <div class="tm-stat-row">
+      <span class="tm-stat">${t.lanes} 个实例变了</span>
+      ${t.added ? `<span class="tm-stat add">+${t.added}</span>` : ''}
+      ${t.removed ? `<span class="tm-stat del">-${t.removed}</span>` : ''}
+      ${t.changed ? `<span class="tm-stat mod">~${t.changed}</span>` : ''}
+      ${t.secretChanged ? `<span class="tm-stat mod">${KEYICON} ${t.secretChanged}</span>` : ''}
+    </div>
+    <div class="tm-diff">
+      ${d.lanes.map((l) => `
+        <div class="tm-diff-lane">
+          <div class="tm-diff-head">
+            <b>${esc(l.name)}</b><span class="muted">/ ${esc(l.env)}</span>
+            <span class="muted">${esc(l.fromId || '新建')} → ${esc(l.toId)}</span>
+          </div>
+          <div class="tm-diff-rows">
+            ${l.rows.map((r) => `
+              <div class="tm-diff-row ${r.kind}">
+                <span class="mark">${r.kind === 'add' ? '+' : r.kind === 'del' ? '−' : '~'}</span>
+                <span class="k">${esc(r.key)}${r.secret ? ' ' + KEYICON : ''}</span>
+                <span class="v">
+                  ${r.from !== null ? `<span class="old">${esc(show(r.from))}</span> ` : ''}
+                  ${r.to !== null ? `<span class="new">${esc(show(r.to))}</span>` : ''}
+                </span>
+              </div>`).join('')}
+          </div>
+        </div>`).join('')}
+    </div>`;
+}
+
+function closeTimeline() {
+  state.tm = null;
+  $('#tm-overlay').hidden = true;
+}
+
+/** 跳到某个版本（事件流点击、泳道点击都走这里）。 */
+function tmFocus(slug, env, id) {
+  const tm = state.tm;
+  if (!tm) return;
+  const lane = tm.lanes.find((l) => l.slug === slug && l.env === env);
+  const v = lane && lane.versions.find((x) => x.id === id);
+  if (!v) return;
+  tm.sel = { slug, env, id };
+  tmSetPos((Date.parse(v.at) - tm.fromMs) / tm.span);
+  tmUpdate();
+}
+
+// ---------------------------------------------------------------- 搜索
+
+function openSearch() {
+  state.search.open = true;
+  state.search.q = '';
+  state.search.items = [];
+  state.search.idx = 0;
+  state.search.data = null;
+  $('#search-overlay').hidden = false;
+  $('#cmdk-input').value = '';
+  renderSearchResults();
+  setTimeout(() => $('#cmdk-input').focus(), 10);
+}
+
+function closeSearch() {
+  state.search.open = false;
+  $('#search-overlay').hidden = true;
+}
+
+let searchTimer = null;
+function onSearchInput() {
+  const q = $('#cmdk-input').value;
+  state.search.q = q;
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(async () => {
+    if (!q.trim()) {
+      state.search.data = null;
+      state.search.items = [];
+      renderSearchResults();
+      return;
+    }
+    try {
+      const data = await api('GET', `/api/search?q=${encodeURIComponent(q)}`);
+      state.search.data = data;
+      state.search.items = [
+        ...data.vars.map((v) => ({ kind: 'var', ...v })),
+        ...data.components.map((c) => ({ kind: 'comp', ...c })),
+      ];
+      state.search.idx = 0;
+      renderSearchResults();
+    } catch (e) { toast(e.message, 'err'); }
+  }, 100);
+}
+
+function renderSearchResults() {
+  const box = $('#cmdk-results');
+  const items = state.search.items;
+  if (!state.search.q.trim()) {
