@@ -3798,3 +3798,103 @@ function tmSetPos(pos) {
   if (tm.pin) tmRefreshDiff();
 }
 
+/** 跳到上一次 / 下一次改动。 */
+function tmStep(dir) {
+  const tm = state.tm;
+  if (!tm || !tm.events.length) return;
+  const now = tmNowMs();
+  const times = tm.events.map((e) => Date.parse(e.at)).sort((a, b) => a - b);
+  if (dir < 0) {
+    const before = times.filter((t) => t < now - 1000);
+    if (!before.length) { tmSetPos(0); return; }
+    tmSetPos((before[before.length - 1] - tm.fromMs) / tm.span);
+  } else {
+    const after = times.filter((t) => t > now + 1000);
+    if (!after.length) { tmSetPos(1); return; }
+    tmSetPos((after[0] - tm.fromMs) / tm.span);
+  }
+}
+
+/** 从点击的 x 坐标算出时间位置。 */
+function tmPosFromClientX(clientX) {
+  const ruler = $('#tm-ruler');
+  const rect = ruler.getBoundingClientRect();
+  const ratio = (clientX - rect.left) / Math.max(1, rect.width);
+  return Math.max(0, Math.min(1, ratio));
+}
+
+/**
+ * 钉住这一刻 —— 时间对比的起点。
+ *
+ * 钉住之后，游标每动一次就算一次「从钉住的那一刻到现在，全仓库变了什么」。
+ * 这是「上周三到现在改了什么」的答案 —— 范围是整个仓库，不是单个组件。
+ */
+async function tmPin() {
+  const tm = state.tm;
+  if (!tm) return;
+  if (tm.pin) {
+    tm.pin = null;
+    tm.diff = null;
+    clearTimeout(tmDiffTimer);
+    $('#tm-pin').hidden = true;
+    $('#tm-pin-btn').classList.remove('on');
+    $('#tm-pin-btn').textContent = '📌 钉住这一刻';
+    tmUpdate();
+    return;
+  }
+  tm.pin = new Date(tmNowMs()).toISOString();
+  const pos = tm.pos;
+  $('#tm-pin').hidden = false;
+  $('#tm-pin').style.left = `${pos * 100}%`;
+  $('#tm-pin-btn').classList.add('on');
+  $('#tm-pin-btn').textContent = '📌 取消钉住';
+  await tmRefreshDiff();
+}
+
+/**
+ * 拉「钉住的那一刻 ↔ 当前游标」之间的全仓库差异。
+ * 拖动时会连续触发 —— 所以要防抖，而且结果只在版本变化时才重算。
+ */
+let tmDiffTimer = null;
+function tmRefreshDiff() {
+  const tm = state.tm;
+  if (!tm || !tm.pin) return Promise.resolve();
+  clearTimeout(tmDiffTimer);
+  const pin = tm.pin;              // 记下这一刻的钉住值
+  return new Promise((resolve) => {
+    tmDiffTimer = setTimeout(async () => {
+      // 等待期间可能已经取消钉住了 —— 那这次结果不该写回去
+      if (!state.tm || state.tm.pin !== pin) { resolve(); return; }
+      const to = new Date(tmNowMs()).toISOString();
+      // 同一个区间就别重算了
+      if (tm.diff && tm.diff._to === to && tm.diff._from === tm.pin) {
+        renderTmDetail(tmNowMs());
+        resolve();
+        return;
+      }
+      try {
+        const d = await api('GET',
+          `/api/timeline/diff?from=${encodeURIComponent(tm.pin)}&to=${encodeURIComponent(to)}`);
+        d._to = to;
+        d._from = tm.pin;
+        tm.diff = d;
+      } catch (e) {
+        tm.diff = null;
+        toast(e.message, 'err');
+      }
+      tm.diffBusy = false;
+      renderTmDetail(tmNowMs());
+      resolve();
+    }, 120);
+  });
+}
+
+function renderTmDiff(d) {
+  const mask = '••••••••';
+  const show = (v) => {
+    if (v === null || v === undefined) return '—';
+    if (typeof v === 'string' && v.startsWith('@secret:')) return mask;
+    return v;
+  };
+  if (!d || !d.lanes.length) {
+    return `<h4>两个时刻之间</h4>
