@@ -3998,3 +3998,103 @@ function renderSearchResults() {
   const box = $('#cmdk-results');
   const items = state.search.items;
   if (!state.search.q.trim()) {
+    box.innerHTML = `<div class="cmdk-empty">
+      <div>搜组件名、变量名、密钥名 —— 或者直接说人话：</div>
+      <div class="cmdk-examples">
+        ${['所有 prod 的密码', '所有 MySQL 账号', '复用的密码', '悬空的密钥', 'redis 地址']
+          .map((s) => `<button class="cmdk-ex" data-act="cmdk-example" data-q="${esc(s)}">${esc(s)}</button>`)
+          .join('')}
+      </div>
+      <div style="font-size:11.5px;margin-top:10px">↑↓ 选择 · ↵ 复制 · ⌘↵ 打开详情</div>
+    </div>`;
+    return;
+  }
+  if (!items.length) {
+    box.innerHTML = `<div class="cmdk-empty">没有匹配 “${esc(state.search.q)}” 的内容<br>
+      <span style="font-size:11.5px">试试说「所有 prod 的密码」这种话</span></div>`;
+    return;
+  }
+  const varItems = items.filter((i) => i.kind === 'var');
+  const compItems = items.filter((i) => i.kind === 'comp');
+  let html = '';
+  // 回显「我理解成什么了」—— 让用户知道工具是怎么理解这句话的
+  const d = state.search.data;
+  if (d && d.intent && d.query) {
+    const bits = [];
+    if (d.query.roles && d.query.roles.length) {
+      const names = { password: '密码', user: '账号', host: '地址', port: '端口' };
+      bits.push(d.query.roles.map((r) => names[r] || r).join('/'));
+    }
+    if (d.query.flags && d.query.flags.includes('reuse')) bits.push('复用了的');
+    if (d.query.flags && d.query.flags.includes('dangling')) bits.push('悬空的');
+    if (d.query.fields && d.query.fields.envs) bits.push('环境 ' + d.query.fields.envs.join('/'));
+    if (bits.length) {
+      html += `<div class="cmdk-intent">理解成：<b>${esc(bits.join(' · '))}</b>
+        <span class="muted">${varItems.length} 个变量</span></div>`;
+    }
+  }
+  let vi = 0;
+  if (varItems.length) {
+    html += '<div class="cmdk-group">变量 / 密钥</div>';
+    html += varItems.map((v) => {
+      const idx = vi++;
+      const shown = v.isSecret ? (v.masked || '••••••••') : v.value;
+      return `<div class="cmdk-item ${idx === state.search.idx ? 'on' : ''}"
+        data-act="cmdk-var" data-idx="${idx}" data-slug="${esc(v.slug)}" data-env="${esc(v.env)}"
+        data-key="${esc(v.key)}" data-ref="${esc(v.secretRef || '')}" data-value="${esc(v.value ?? '')}">
+        <span class="k">${esc(v.key)}</span>
+        <span class="where">${esc(v.component)} / ${esc(v.env)}</span>
+        <span class="val ${v.isSecret ? 'secret' : ''}">${esc(shown)}</span>
+      </div>`;
+    }).join('');
+  }
+  if (compItems.length) {
+    html += '<div class="cmdk-group">组件</div>';
+    html += compItems.map((c) => {
+      const idx = vi++;
+      return `<div class="cmdk-item ${idx === state.search.idx ? 'on' : ''}"
+        data-act="cmdk-comp" data-idx="${idx}" data-slug="${esc(c.slug)}">
+        <span class="k">${esc(c.name)}</span>
+        <span class="where">${esc(c.type || '')} ${esc((c.tags || []).join(' '))}</span>
+        <span class="val">${esc((c.envs || []).join(' / '))}</span>
+      </div>`;
+    }).join('');
+  }
+  box.innerHTML = html;
+}
+
+async function searchCopyOrOpen(item, openDetail) {
+  if (item.kind === 'comp') {
+    closeSearch();
+    openDrawer(item.slug, null);
+    return;
+  }
+  if (openDetail) {
+    closeSearch();
+    openDrawer(item.slug, item.env);
+    return;
+  }
+  if (item.isSecret && item.secretRef) {
+    try {
+      const r = await api('POST', '/api/secrets/copy',
+        { key: item.secretRef, component: item.component, env: item.env });
+      if (r.ok) toast(`${item.key} 已复制`, 'ok');
+      else {
+        await copyText(r.value || '', `${item.key} `);
+      }
+    } catch (e) { toast(e.message, 'err'); }
+  } else {
+    await copyText(item.value || '', `${item.key} `);
+  }
+}
+
+// ---------------------------------------------------------------- 模态
+
+function openModal(html) {
+  state.modal = html;
+  $('#modal').innerHTML = html;
+  $('#modal-overlay').hidden = false;
+}
+function closeModal() {
+  state.modal = null;
+  $('#modal-overlay').hidden = true;
