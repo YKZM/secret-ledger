@@ -4098,3 +4098,103 @@ function openModal(html) {
 function closeModal() {
   state.modal = null;
   $('#modal-overlay').hidden = true;
+  $('#modal').innerHTML = '';
+}
+
+// ---------------------------------------------------------------- 导入向导
+
+function importModal() {
+  const s = state.imp;
+  const steps = ['选择文件', '归属组件', '解析预览', '密钥处理', '完成'];
+  const head = `<div class="modal-head"><h3>导入 .env 文件</h3>
+    <span class="muted" style="margin-left:auto">步骤 ${s.step + 1} / 5</span></div>`;
+  const stepBar = `<div class="steps">${steps.map((t, i) => `
+    <div class="step ${i === s.step ? 'on' : (i < s.step ? 'done' : '')}">${i + 1}. ${t}</div>`).join('')}</div>`;
+
+  let body = '';
+  let foot = '';
+
+  if (s.step === 0) {
+    body = `<div class="drop" id="drop-zone">
+        拖入 .env 文件，或
+        <label class="btn" style="cursor:pointer">选择文件<input type="file" id="file-input" multiple hidden></label>
+        <div class="muted" style="margin-top:8px;font-size:11.5px">支持 .env / .env.* / docker-compose 的 environment 片段</div>
+      </div>
+      ${s.files.length ? `<div class="section-title">已选 ${s.files.length} 个文件</div>
+        ${s.files.map((f, i) => `<div class="kv-row"><label style="width:auto;flex:1" class="mono">${esc(f.name)}</label>
+          <span class="muted">${f.content.split('\n').filter((l) => l.trim() && !l.trim().startsWith('#')).length} 行</span>
+          <button class="btn sm danger" data-act="imp-remove" data-i="${i}">移除</button></div>`).join('')}` : ''}`;
+    foot = `<button class="btn" data-act="modal-close">取消</button>
+      <button class="btn primary" data-act="imp-next" ${s.files.length ? '' : 'disabled'}>下一步</button>`;
+  } else if (s.step === 1) {
+    body = `<div class="section-title">为每个文件指定组件名与环境</div>
+      <table class="grid"><thead><tr><th>文件</th><th>组件名</th><th>环境</th></tr></thead><tbody>
+      ${s.previews.map((p, i) => `
+        <tr><td class="mono">${esc(p.name)}</td>
+          <td><input type="text" data-act="imp-comp" data-i="${i}" value="${esc(p.suggestedComponent)}"></td>
+          <td><select data-act="imp-env" data-i="${i}">
+            ${['prod', 'dev', 'test', 'staging'].map((e) => `<option value="${e}"
+              ${p.suggestedEnv === e ? 'selected' : ''}>${e}</option>`).join('')}
+          </select></td></tr>`).join('')}
+      </tbody></table>`;
+    foot = `<button class="btn" data-act="imp-back">上一步</button>
+      <button class="btn primary" data-act="imp-parse">解析并预览</button>`;
+  } else if (s.step === 2) {
+    body = `<div class="section-title">解析结果</div>
+      <table class="grid"><thead><tr><th>文件</th><th>组件 / 环境</th><th>变量</th><th>疑似密钥</th><th>异常</th></tr></thead><tbody>
+      ${s.previews.map((p, i) => `<tr>
+        <td class="mono">${esc(p.name)}</td>
+        <td>${esc(p.component)} / ${esc(p.env)}</td>
+        <td class="num">${p.varCount}</td>
+        <td>${p.secretKeys.length ? `<span class="badge warn">${p.secretKeys.length}</span>` : '<span class="muted">—</span>'}</td>
+        <td>${p.duplicateKeys.length ? `<span class="badge danger">重复 ${p.duplicateKeys.length}</span>` : '<span class="muted">—</span>'}</td>
+      </tr>`).join('')}
+      </tbody></table>
+      <div class="inline-note" style="margin-top:12px">
+        同名组件会自动归并为「一个组件 + 多个环境」。已存在的同名组件会合并变量（同名键覆盖）。
+      </div>`;
+    foot = `<button class="btn" data-act="imp-back">上一步</button>
+      <button class="btn primary" data-act="imp-next">下一步</button>`;
+  } else if (s.step === 3) {
+    body = `<div class="section-title">密钥怎么处理？</div>
+      <div class="fmt-list">
+        ${[['store', '存到密钥文件', '明文写入你配置的密钥文件，清单里只留 @secret:KEY 引用'],
+           ['plain', '保持明文在 .env', '值直接写进清单文件，方便但有被提交到 git 的风险'],
+           ['skip', '跳过密钥', '不导入疑似密钥的变量']]
+          .map(([v, t, d]) => `<label class="fmt ${s.policy === v ? 'on' : ''}">
+            <input type="radio" name="pol" data-act="imp-policy" value="${v}" ${s.policy === v ? 'checked' : ''}>
+            <span><span class="t">${t}</span><br><span class="d">${d}</span></span></label>`).join('')}
+      </div>
+      <div class="section-title">将要移动到密钥文件的变量</div>
+      <div class="card card-pad" style="max-height:220px;overflow:auto">
+        ${s.previews.flatMap((p) => p.secretKeys.map((k) => `
+          <div class="kv-row"><label style="width:auto;flex:1" class="mono">${esc(p.component)} / ${esc(p.env)} / ${esc(k)}</label>
+          </div>`)).join('') || '<span class="muted">没有识别到疑似密钥</span>'}
+      </div>`;
+    foot = `<button class="btn" data-act="imp-back">上一步</button>
+      <button class="btn primary" data-act="imp-commit">导入</button>`;
+  } else {
+    body = `<div class="empty"><b>导入完成</b>
+      共 ${s.doneCount || 0} 个组件 / ${s.doneEnv || 0} 个环境 / ${s.doneVars || 0} 个变量
+      <div style="margin-top:14px"><button class="btn primary" data-act="imp-finish">查看总览</button></div></div>`;
+    foot = '';
+  }
+
+  openModal(`${head}<div class="modal-body">${stepBar}${body}</div>
+    ${foot ? `<div class="modal-foot">${foot}</div>` : ''}`);
+}
+
+async function importParse() {
+  const files = state.imp.files;
+  const data = await api('POST', '/api/import/parse', { files });
+  // API 返回 suggestedComponent/suggestedEnv；统一成本地使用的 component/env
+  state.imp.previews = data.previews.map((p) => ({
+    ...p,
+    component: p.component ?? p.suggestedComponent,
+    env: p.env ?? p.suggestedEnv,
+  }));
+}
+
+async function importCommit() {
+  const items = state.imp.previews.map((p) => ({
+    component: p.component,
