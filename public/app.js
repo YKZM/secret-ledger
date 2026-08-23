@@ -4198,3 +4198,103 @@ async function importParse() {
 async function importCommit() {
   const items = state.imp.previews.map((p) => ({
     component: p.component,
+    env: p.env,
+    secretPolicy: state.imp.policy,
+    vars: p.vars.map((v) => ({ key: v.key, value: v.value })),
+  }));
+  const res = await api('POST', '/api/import/commit', { items });
+  state.imp.doneCount = new Set(res.created.map((c) => c.component)).size;
+  state.imp.doneEnv = res.created.length;
+  state.imp.doneVars = items.reduce((a, i) => a + i.vars.length, 0);
+  state.imp.step = 4;
+  await loadComponents();
+  importModal();
+}
+
+// ---------------------------------------------------------------- 事件
+
+function bindGlobal() {
+  document.addEventListener('click', onClick);
+  document.addEventListener('input', onInput);
+  document.addEventListener('change', onChange);
+  document.addEventListener('keydown', onKey);
+  document.addEventListener('mouseover', onTopoHover);
+  $('#search-trigger').addEventListener('click', openSearch);
+  $('#drawer-scrim').addEventListener('click', closeDrawer);
+  $('#modal-overlay').addEventListener('click', (e) => {
+    if (e.target.id === 'modal-overlay') closeModal();
+  });
+  $('#cmdk-input').addEventListener('input', onSearchInput);
+  $('#patch-from').addEventListener('change', onPatchControl);
+  $('#patch-to').addEventListener('change', onPatchControl);
+  $('#wb-picker-filter').addEventListener('input', (e) => {
+    if (!state.patch) return;
+    state.patch.filter = e.target.value;
+    renderPatchPicker();
+  });
+
+  // 时间机器的标尺：按下拖动 = 连续移动游标。
+  // 用 pointer 事件，一次搞定鼠标 / 触控 / 触控笔。
+  const ruler = $('#tm-ruler');
+  ruler.addEventListener('pointerdown', (e) => {
+    if (!state.tm) return;
+    state.tm.drag = true;
+    ruler.setPointerCapture(e.pointerId);
+    tmSetPos(tmPosFromClientX(e.clientX));
+    e.preventDefault();
+  });
+  ruler.addEventListener('pointermove', (e) => {
+    if (!state.tm || !state.tm.drag) return;
+    tmSetPos(tmPosFromClientX(e.clientX));
+  });
+  const endDrag = (e) => {
+    if (!state.tm) return;
+    state.tm.drag = false;
+    try { ruler.releasePointerCapture(e.pointerId); } catch { /* 已经松开了 */ }
+  };
+  ruler.addEventListener('pointerup', endDrag);
+  ruler.addEventListener('pointercancel', endDrag);
+  // 点到刻度文字上也要能拖
+  ruler.addEventListener('mousedown', (e) => e.preventDefault());
+
+  loadAudit();
+}
+
+/** 工作台顶部的区间下拉：换了就重算补丁。 */
+async function onPatchControl(e) {
+  const p = state.patch;
+  if (!p) return;
+  if (e.target.id === 'patch-from') p.fromId = e.target.value;
+  else if (e.target.id === 'patch-to') p.toId = e.target.value;
+  else return;
+  p.sel = null;
+  renderPatchControls();
+  await loadPatchPlan();
+}
+
+async function loadAudit() {
+  const box = $('#audit-list');
+  if (!box) return;
+  try {
+    const data = await api('GET', '/api/audit?limit=60');
+    if (!data.items.length) { box.innerHTML = '<span class="muted">还没有变更记录</span>'; return; }
+    box.innerHTML = `<table class="grid"><tbody>${data.items.map((r) => `
+      <tr><td class="muted nowrap">${esc((r.ts || '').slice(5, 16).replace('T', ' '))}</td>
+        <td>${esc(r.action)}</td><td>${esc(r.component || '')}</td>
+        <td class="muted">${esc(r.env || '')} ${esc(r.key || '')}</td></tr>`).join('')}
+      </tbody></table>`;
+  } catch {
+    box.innerHTML = '<span class="muted">读取失败</span>';
+  }
+}
+
+async function loadHistoryStats() {
+  const box = $('#history-stats');
+  if (!box) return;
+  try {
+    const s = await api('GET', '/api/history/stats');
+    box.innerHTML = `
+      <div class="kv-row"><label>快照版本</label><span class="mono">${s.versions} 版 / ${s.envs} 个环境</span></div>
+      <div class="kv-row"><label>密钥副本</label><span class="mono">${s.secretVersions} 份</span></div>
+      <div class="kv-row"><label>存放位置</label><span class="mono" style="font-size:11px">${esc(s.dir)}</span></div>
+      <div class="kv-row"><label>密码副本</label><span class="mono" style="font-size:11px">${esc(s.secretDir)}</span></div>
