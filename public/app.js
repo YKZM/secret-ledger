@@ -4298,3 +4298,103 @@ async function loadHistoryStats() {
       <div class="kv-row"><label>密钥副本</label><span class="mono">${s.secretVersions} 份</span></div>
       <div class="kv-row"><label>存放位置</label><span class="mono" style="font-size:11px">${esc(s.dir)}</span></div>
       <div class="kv-row"><label>密码副本</label><span class="mono" style="font-size:11px">${esc(s.secretDir)}</span></div>
+      <div class="muted" style="font-size:11.5px;margin-top:8px">
+        环境快照里只有 <span class="mono">@secret:KEY</span> 引用；密码旧值单独存在第二个目录，可整目录删除。</div>`;
+  } catch {
+    box.innerHTML = '<span class="muted">读取失败</span>';
+  }
+}
+
+/**
+ * 密钥文件的行级结构。
+ *
+ * 为什么要有这个：用户的密钥文件是他自己的文件，注释、顺序、格式都是他的。
+ * 工具改它的时候必须**只动命中的那一行** —— 而「只动了一行」这件事，
+ * 光靠承诺没用，得让人看得见。
+ *
+ * 这里只显示结构：哪一行是注释、哪一行是键。**值一个都不显示**（连注释正文都不给）。
+ */
+async function loadSecretFile() {
+  const box = $('#secret-file-view');
+  if (!box) return;
+  try {
+    const s = await api('GET', '/api/secrets/structure');
+    if (!s.ok) {
+      box.innerHTML = `<span class="badge danger">${esc(s.message || '读不了')}</span>`;
+      return;
+    }
+    if (!s.lines.length) {
+      box.innerHTML = '<span class="muted">文件是空的</span>';
+      return;
+    }
+    const kindLabel = { comment: '注释', kv: '键', blank: '空行', bare: '裸值', other: '其它' };
+    const rows = s.lines.map((l) => `<div class="sfl-line">
+        <span class="sfl-no">${l.line}</span>
+        <span class="sfl-kind ${esc(l.kind)}">${esc(kindLabel[l.kind] || l.kind)}</span>
+        ${l.key ? `<span class="mono sfl-key">${esc(l.key)}</span>
+          <span class="sfl-mask">${esc(l.mask || '')}</span>` : ''}
+      </div>`).join('');
+    box.innerHTML = `
+      <div class="sfl-sum">
+        <span class="badge">${s.lines.length} 行</span>
+        <span class="badge">${s.keys || 0} 个键</span>
+        <span class="badge">${s.comments || 0} 行注释</span>
+        <span class="muted">改密钥时只替换命中的那一行 —— 注释、顺序、格式都不动</span>
+      </div>
+      <div class="sfl">${rows}</div>`;
+  } catch {
+    box.innerHTML = '<span class="muted">读取失败</span>';
+  }
+}
+
+async function onClick(e) {
+  const nav = e.target.closest('[data-view]');
+  if (nav) {
+    state.view = nav.dataset.view;
+    render();
+    if (state.view === 'settings') { loadAudit(); loadHistoryStats(); loadSecretFile(); }
+    if (state.view === 'credentials') loadCredentials();
+    if (state.view === 'lifeline') loadLifelineKeys();
+    if (state.view === 'matrix') loadMatrix();
+    if (state.view === 'drift') loadDrift();
+    if (state.view === 'doctor') loadDoctor();
+    if (state.view === 'diff' && !state.diff.rows) await runDiff();
+    return;
+  }
+
+  const el = e.target.closest('[data-act]');
+  if (!el) return;
+  const act = el.dataset.act;
+
+  // 复选框类：交给 change 事件
+  if (['row-select', 'select-all', 'exp-pick', 'diff-only', 'diff-resolve',
+       'exp-secrets', 'imp-policy', 'drawer-edit-secret', 'ef-secret', 'rb-secrets'].includes(act)) return;
+
+  // 生命线的变量输入框：点一下就把清单摊开
+  if (act === 'lf-q') {
+    state.lf.menuOpen = true;
+    renderLfMenu();
+    return;
+  }
+
+  switch (act) {
+    case 'theme-toggle': {
+      state.theme = state.theme === 'dark' ? 'light' : 'dark';
+      localStorage.setItem('mw_theme', state.theme);
+      applyTheme();
+      return;
+    }
+    case 'sort': {
+      const k = el.dataset.key;
+      state.sort = state.sort.key === k
+        ? { key: k, dir: -state.sort.dir } : { key: k, dir: 1 };
+      render();
+      return;
+    }
+    case 'filter-open': {
+      openFilterPopover(el);
+      return;
+    }
+    case 'filter-clear': {
+      state.filters = { type: null, tag: null, env: null, status: null, q: '' };
+      render();
