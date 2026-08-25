@@ -4398,3 +4398,103 @@ async function onClick(e) {
     case 'filter-clear': {
       state.filters = { type: null, tag: null, env: null, status: null, q: '' };
       render();
+      return;
+    }
+    case 'row-open': {
+      if (e.target.type === 'checkbox') return;
+      openDrawer(el.dataset.slug, el.dataset.env);
+      return;
+    }
+    case 'status-diff': {
+      // 点胶囊 —— 差异台从右边滑出来，表格还在
+      openBench(el.dataset.slug, el.dataset.env);
+      return;
+    }
+    case 'bench-close': {
+      closeBench();
+      return;
+    }
+    case 'bench-add': {
+      const g = state.gap;
+      if (!g) return;
+      const key = el.dataset.key;
+      const box = el.closest('.bi');
+      const input = box && box.querySelector('.bi-in');
+      const val = input ? input.value : benchValueOf(g, key);
+      if (g.pending.adds.has(key)) g.pending.adds.delete(key);
+      else g.pending.adds.set(key, val);
+      renderBench();
+      return;
+    }
+    case 'bench-overwrite': {
+      const g = state.gap;
+      if (!g) return;
+      g.pending.overwrites.add(el.dataset.key);
+      renderBench();
+      return;
+    }
+    case 'bench-remove': {
+      const g = state.gap;
+      if (!g) return;
+      const key = el.dataset.key;
+      if (g.pending.removes.has(key)) g.pending.removes.delete(key);
+      else g.pending.removes.add(key);
+      renderBench();
+      return;
+    }
+    case 'bench-reset': {
+      const g = state.gap;
+      if (!g) return;
+      g.pending.adds.clear();
+      g.pending.overwrites.clear();
+      g.pending.removes.clear();
+      renderBench();
+      return;
+    }
+    case 'bench-apply': {
+      await applyBench();
+      return;
+    }
+    // ------------------------------------------------ 生命线
+    case 'lf-pick': {
+      const key = el.dataset.key;
+      state.lf.menuOpen = false;
+      if (!key) return;
+      await openLifeline(key);
+      return;
+    }
+    case 'lf-clear': {
+      state.lf.key = null;
+      state.lf.q = '';
+      state.lf.data = null;
+      state.lf.node = null;
+      state.lf.menuOpen = false;
+      render();
+      return;
+    }
+    case 'lf-node': {
+      const { slug, env } = el.dataset;
+      const idx = Number(el.dataset.idx);
+      const cur = state.lf.node;
+      state.lf.node = (cur && cur.slug === slug && cur.env === env && cur.idx === idx)
+        ? null : { slug, env, idx };
+      render();
+      return;
+    }
+    case 'lf-only-changed': {
+      state.lf.onlyChanged = !state.lf.onlyChanged;
+      render();
+      return;
+    }
+    case 'lf-open': {
+      const { slug, env } = el.dataset;
+      if (!slug || !env) return;
+      await openDrawer(slug, env);
+      return;
+    }
+    case 'lf-mode': {
+      state.lf.mode = el.dataset.mode === 'matrix' ? 'matrix' : 'one';
+      if (state.lf.mode === 'matrix' && !state.vm) loadVarMatrix();
+      else render();
+      return;
+    }
