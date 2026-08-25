@@ -4498,3 +4498,103 @@ async function onClick(e) {
       else render();
       return;
     }
+    case 'vm-filter': {
+      state.vmFilter = el.dataset.filter || 'all';
+      render();
+      return;
+    }
+    case 'vm-open-lf': {
+      const key = el.dataset.key;
+      if (!key) return;
+      await openLifeline(key);
+      return;
+    }
+    // ------------------------------------------------ 拓扑
+    case 'ov-jump-gap': {
+      // 点「缺变量」→ 只看有缺口的组件
+      state.filters = { ...state.filters, status: 'gap' };
+      render();
+      return;
+    }
+    case 'ov-jump-outdated': {
+      state.filters = { ...state.filters, status: 'outdated' };
+      render();
+      return;
+    }
+    case 'ov-mode': {
+      state.ovMode = el.dataset.mode || 'list';
+      state.topoSel = null;
+      state.topoImpact = null;
+      if (state.ovMode === 'topo' && !state.topo) await loadTopology();
+      render();
+      return;
+    }
+    case 'topo-node': {
+      const slug = el.dataset.slug;
+      state.topoSel = { kind: 'node', slug };
+      state.topoImpact = null;
+      render();
+      return;
+    }
+    case 'topo-edge': {
+      const key = el.dataset.key;
+      state.topoSel = { kind: 'edge', key };
+      state.topoImpact = null;
+      render();
+      return;
+    }
+    case 'topo-var': {
+      await loadTopoImpact(el.dataset.slug, el.dataset.env, el.dataset.key);
+      return;
+    }
+    // ------------------------------------------------ 落差矩阵
+    case 'drift-pair': {
+      await openDriftPair(el.dataset.a, el.dataset.b);
+      return;
+    }
+    case 'drift-close': {
+      state.driftPair = null;
+      state.driftDetail = null;
+      render();
+      return;
+    }
+    // ------------------------------------------------ 自上次以来
+    case 'seen-toggle': {
+      state.seenOpen = !state.seenOpen;
+      render();
+      return;
+    }
+    case 'seen-mark': {
+      try {
+        state.seen = await api('POST', '/api/seen', {});
+        state.seenOpen = false;
+        toast('记下了 —— 下次进来就知道改了哪些', 'ok');
+      } catch (e) { toast(e.message, 'err'); }
+      render();
+      return;
+    }
+    case 'seen-open': {
+      const { slug, env } = el.dataset;
+      if (!slug || !env) return;
+      await openDrawer(slug, env);
+      return;
+    }
+    case 'sel-clear': {
+      state.selected.clear();
+      render();
+      renderSelectionBar();
+      return;
+    }
+    case 'sel-export': {
+      state.exp.items = [...state.selected].map((k) => {
+        const [slug, env] = k.split('::');
+        return { slug, env };
+      });
+      state.view = 'export';
+      render();
+      return;
+    }
+    case 'exp-all': {
+      state.exp.items = state.rows.map((r) => ({ slug: r.slug, env: r.env }));
+      render();
+      return;
