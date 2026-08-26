@@ -4598,3 +4598,103 @@ async function onClick(e) {
       state.exp.items = state.rows.map((r) => ({ slug: r.slug, env: r.env }));
       render();
       return;
+    }
+    case 'exp-none': {
+      state.exp.items = [];
+      render();
+      return;
+    }
+    case 'exp-fmt': {
+      state.exp.format = el.value;
+      state.exp.preview = null;
+      render();
+      return;
+    }
+    case 'exp-preview': {
+      await doExport(false);
+      return;
+    }
+    case 'exp-run': {
+      await doExport(true);
+      return;
+    }
+    case 'diff-slug': return;
+    case 'diff-swap': {
+      const t = state.diff.a; state.diff.a = state.diff.b; state.diff.b = t;
+      state.diff.rows = null;
+      render();
+      await runDiff();
+      return;
+    }
+    case 'diff-run': await runDiff(); return;
+    case 'diff-expand': {
+      state.diff.expanded = true;
+      render();
+      return;
+    }
+    case 'diff-export': {
+      await exportDiff();
+      return;
+    }
+    case 'drawer-close': closeDrawer(); return;
+    case 'drawer-env': {
+      await openDrawer(state.drawer.slug, el.dataset.env);
+      return;
+    }
+    case 'drawer-copy': {
+      await drawerCopy(el.dataset.key, el.dataset.ref);
+      return;
+    }
+    case 'drawer-reveal': {
+      await drawerReveal(el.dataset.key, el.dataset.ref);
+      return;
+    }
+    case 'drawer-edit': {
+      const v = state.drawerVars.find((x) => x.key === el.dataset.key);
+      state.editing = {
+        key: v.key,
+        draft: v.isSecret ? '' : (v.value || ''),
+        secret: v.isSecret,
+        originalSecret: v.isSecret,
+      };
+      renderDrawer();
+      const inp = $('.vars input.cell');
+      if (inp) { inp.focus(); inp.select(); }
+      return;
+    }
+    case 'drawer-edit-cancel': {
+      state.editing = null;
+      renderDrawer();
+      return;
+    }
+    case 'drawer-edit-save': {
+      await drawerSave();
+      return;
+    }
+    case 'drawer-add': {
+      const key = prompt('变量名');
+      if (!key) return;
+      const value = prompt('值') || '';
+      await api('PATCH',
+        `/api/components/${encodeURIComponent(state.drawer.slug)}/envs/${encodeURIComponent(state.drawer.env)}`,
+        { key, value });
+      await refreshDrawerVars();
+      return;
+    }
+    case 'drawer-del': {
+      if (!confirm(`删除变量 ${el.dataset.key}？`)) return;
+      await api('DELETE',
+        `/api/components/${encodeURIComponent(state.drawer.slug)}/envs/${encodeURIComponent(state.drawer.env)}/vars/${encodeURIComponent(el.dataset.key)}`);
+      await refreshDrawerVars();
+      return;
+    }
+    case 'drawer-copyall': {
+      const text = state.drawerVars.map((v) => `${v.key}=${v.value ?? `@secret:${v.secretRef}`}`).join('\n');
+      await copyText(text, '变量表');
+      return;
+    }
+    // ---------------------------------------------------------- 变更历史
+    case 'hist-toggle': {
+      // 点历史里的某一条 → 就地展开这一版改了什么（不走别处）
+      const id = el.dataset.id;
+      if (state.drawerHistDiff && state.drawerHistDiff.id === id) {
