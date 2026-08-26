@@ -4698,3 +4698,103 @@ async function onClick(e) {
       // 点历史里的某一条 → 就地展开这一版改了什么（不走别处）
       const id = el.dataset.id;
       if (state.drawerHistDiff && state.drawerHistDiff.id === id) {
+        state.drawerHistDiff = null;
+        renderDrawer();
+        return;
+      }
+      state.drawerHistDiff = { id, loading: true, data: null, error: null };
+      renderDrawer();
+      try {
+        const d = await api('GET',
+          `/api/components/${encodeURIComponent(state.drawer.slug)}/envs/${encodeURIComponent(state.drawer.env)}` +
+          `/versions/${encodeURIComponent(id)}/diff`);
+        if (!state.drawerHistDiff || state.drawerHistDiff.id !== id) return;
+        state.drawerHistDiff.loading = false;
+        state.drawerHistDiff.data = d;
+      } catch (e) {
+        if (!state.drawerHistDiff || state.drawerHistDiff.id !== id) return;
+        state.drawerHistDiff.loading = false;
+        state.drawerHistDiff.error = e.message || '算不出来';
+      }
+      renderDrawer();
+      return;
+    }
+    case 'hist-open': {
+      const id = el.dataset.id;
+      try {
+        const v = await api('GET',
+          `/api/components/${encodeURIComponent(state.drawer.slug)}/envs/${encodeURIComponent(state.drawer.env)}/versions/${encodeURIComponent(id)}`);
+        state.drawerVersion = id;
+        state.drawerVersionVars = v.vars;
+        state.drawerVersionDiff = null;
+        state.revealedHist = {};
+        renderDrawer();
+      } catch (e) { toast(e.message, 'err'); }
+      return;
+    }
+    case 'hist-close': {
+      state.drawerVersion = null;
+      state.drawerVersionVars = null;
+      state.drawerVersionDiff = null;
+      state.revealedHist = {};
+      renderDrawer();
+      return;
+    }
+    case 'hist-diff': {
+      try {
+        const d = await api('GET',
+          `/api/components/${encodeURIComponent(state.drawer.slug)}/envs/${encodeURIComponent(state.drawer.env)}` +
+          `/versions/diff?from=${encodeURIComponent(el.dataset.prev)}&to=${encodeURIComponent(el.dataset.id)}`);
+        state.drawerVersionDiff = d;
+        renderDrawer();
+      } catch (e) { toast(e.message, 'err'); }
+      return;
+    }
+    case 'hist-rollback': {
+      await openRollback(el.dataset.id);
+      return;
+    }
+    case 'rb-cancel': {
+      state.rollback = null;
+      renderDrawer();
+      return;
+    }
+    case 'rb-apply': {
+      await applyRollback();
+      return;
+    }
+    case 'hist-reveal': {
+      const { key } = el.dataset;
+      const ref = el.dataset.ref;
+      if (!ref) return;
+      try {
+        const r = await api('POST', '/api/secrets/history/reveal', {
+          slug: state.drawer.slug, env: state.drawer.env, id: state.drawerVersion, key: ref,
+        });
+        state.revealedHist = { ...(state.revealedHist || {}), [key]: r.value };
+        renderDrawer();
+        setTimeout(() => {
+          if (state.revealedHist && state.revealedHist[key]) {
+            delete state.revealedHist[key];
+            if (state.drawer) renderDrawer();
+          }
+        }, 30000);
+      } catch (e) { toast(e.message, 'err'); }
+      return;
+    }
+    // ---------------------------------------------------------- 上游版本
+    case 'upstream-check': {
+      await checkUpstream();
+      return;
+    }
+    // ---------------------------------------------------------- 跨环境补丁
+    case 'patch-open': {      const { slug, env, id } = el.dataset;
+      try {
+        await openPatch(slug, env, id || null);
+      } catch (e) { toast(e.message, 'err'); }
+      return;
+    }
+    case 'patch-close': {
+      closePatch();
+      return;
+    }
