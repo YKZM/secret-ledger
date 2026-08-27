@@ -4898,3 +4898,103 @@ async function onClick(e) {
       try {
         const res = await api('POST', '/api/secrets/rename', { from: r.from, to });
         state.creds.renaming = null;
+        toast(`${r.from} 已改名为 ${to}（${res.affected.length} 处引用一并更新）`, 'ok');
+        await loadCredentials();
+      } catch (e) { toast(e.message, 'err'); }
+      return;
+    }
+    // ---------------------------------------------------------- 体检
+    case 'doctor-reload': {
+      await loadDoctor();
+      toast('体检完成', 'ok');
+      return;
+    }
+    case 'doc-go': {
+      const { slug, env } = el.dataset;
+      await openDrawer(slug, env);
+      return;
+    }
+    // ---------------------------------------------------------- 覆盖矩阵
+    case 'mx-cell': {
+      const { slug, env } = el.dataset;
+      await openDrawer(slug, env);
+      return;
+    }
+    case 'mx-comp': {
+      // 点组件名 → 只高亮这一行（不跳走，矩阵是整体的）
+      const slug = el.dataset.slug;
+      state.mxFocus.slug = state.mxFocus.slug === slug ? null : slug;
+      render();
+      return;
+    }
+    case 'mx-env': {
+      // 点环境名 → 只高亮这一列
+      const env = el.dataset.env;
+      state.mxFocus.env = state.mxFocus.env === env ? null : env;
+      render();
+      return;
+    }
+    case 'mx-toggle-gaps': {
+      state.matrixOnlyGaps = !state.matrixOnlyGaps;
+      render();
+      return;
+    }
+    // ---------------------------------------------------------- 时间机器
+    case 'tm-open': {
+      await openTimeline();
+      return;
+    }
+    case 'tm-close': {
+      closeTimeline();
+      return;
+    }
+    case 'tm-pin': {
+      await tmPin();
+      return;
+    }
+    case 'tm-node':
+    case 'tm-event': {
+      tmFocus(el.dataset.slug, el.dataset.env, el.dataset.id);
+      return;
+    }
+    case 'tm-show': {
+      const { slug, env, id } = el.dataset;
+      closeTimeline();
+      await openDrawer(slug, env);
+      await showVersion(slug, env, id);
+      return;
+    }
+    case 'schema-save': {      const ver = $('#schema-ver');
+      const note = $('#schema-note');
+      try {
+        await api('PATCH',
+          `/api/components/${encodeURIComponent(state.drawer.slug)}/envs/${encodeURIComponent(state.drawer.env)}/schema`,
+          { schema: ver ? ver.value : '', note: note ? note.value : '' });
+        await loadDrawerHistory();
+        toast('已记录', 'ok');
+      } catch (e) { toast(e.message, 'err'); }
+      return;
+    }
+    case 'drawer-export': {
+      state.exp.items = [{ slug: state.drawer.slug, env: state.drawer.env }];
+      state.view = 'export';
+      closeDrawer();
+      render();
+      return;
+    }
+    case 'drawer-meta': {
+      state.editingMeta = true;
+      renderDrawer();
+      const first = $('#mf-version');
+      if (first) first.focus();
+      return;
+    }
+    case 'drawer-meta-cancel': {
+      state.editingMeta = false;
+      renderDrawer();
+      return;
+    }
+    case 'drawer-meta-save': {
+      const val = (sel) => {
+        const el = $(sel);
+        return el ? el.value.trim() : '';
