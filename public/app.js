@@ -4798,3 +4798,103 @@ async function onClick(e) {
       closePatch();
       return;
     }
+    case 'patch-resolve': {
+      const p = state.patch;
+      if (!p) return;
+      const { slug, env, key, res } = el.dataset;
+      const tk = tkey(slug, env);
+      if (!p.resolutions[tk]) p.resolutions[tk] = {};
+      p.resolutions[tk][key] = res;
+      renderPatchPanel();
+      return;
+    }
+    case 'patch-cell': {
+      const p = state.patch;
+      if (!p) return;
+      const { slug, env, key } = el.dataset;
+      const same = p.sel && p.sel.key === key && p.sel.slug === slug && p.sel.env === env;
+      p.sel = same ? null : { slug, env, key };
+      renderPatchPanel();
+      return;
+    }
+    case 'patch-target-add': {
+      const p = state.patch;
+      if (!p) return;
+      p.pickerOpen = !p.pickerOpen;
+      renderPatchControls();
+      if (p.pickerOpen) {
+        const i = $('#wb-picker-filter');
+        if (i) { i.value = ''; i.focus(); }
+      }
+      return;
+    }
+    case 'patch-target-close': {
+      const p = state.patch;
+      if (!p) return;
+      p.pickerOpen = false;
+      renderPatchControls();
+      return;
+    }
+    case 'patch-target-toggle': {
+      const p = state.patch;
+      if (!p) return;
+      const { slug, env } = el.dataset;
+      const i = p.targets.findIndex((t) => t.slug === slug && t.env === env);
+      if (i >= 0) {
+        p.targets.splice(i, 1);
+        delete p.resolutions[tkey(slug, env)];
+      } else {
+        p.targets.push({ slug, env });
+      }
+      p.sel = null;
+      renderPatchControls();
+      await loadPatchPlan();
+      return;
+    }
+    case 'patch-target-del': {
+      const p = state.patch;
+      if (!p) return;
+      const { slug, env } = el.dataset;
+      p.targets = p.targets.filter((t) => !(t.slug === slug && t.env === env));
+      delete p.resolutions[tkey(slug, env)];
+      p.sel = null;
+      renderPatchControls();
+      await loadPatchPlan();
+      return;
+    }
+    case 'patch-bulk': {
+      const p = state.patch;
+      if (!p) return;
+      p.defaultResolution = el.dataset.res || null;
+      renderPatchControls();
+      renderPatchPanel();
+      return;
+    }
+    case 'patch-apply': {
+      await applyPatchNow();
+      return;
+    }
+    // ---------------------------------------------------------- 密钥改名
+    case 'sec-rename': {
+      const key = el.dataset.key;
+      state.creds.renaming = { from: key, to: '' };
+      render();
+      const input = $('#sec-rename-input');
+      if (input) input.focus();
+      return;
+    }
+    case 'sec-rename-cancel': {
+      state.creds.renaming = null;
+      render();
+      return;
+    }
+    case 'sec-rename-ok': {
+      const r = state.creds.renaming;
+      const input = $('#sec-rename-input');
+      const to = input ? input.value.trim() : '';
+      if (!r) return;
+      if (!to) { toast('新名字不能为空', 'warn'); return; }
+      if (to === r.from) { toast('新旧名字一样', 'warn'); return; }
+      try {
+        const res = await api('POST', '/api/secrets/rename', { from: r.from, to });
+        state.creds.renaming = null;
