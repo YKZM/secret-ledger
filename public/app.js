@@ -4998,3 +4998,103 @@ async function onClick(e) {
       const val = (sel) => {
         const el = $(sel);
         return el ? el.value.trim() : '';
+      };
+      const splitList = (s) => s.split(',').map((x) => x.trim()).filter(Boolean);
+      const slug = encodeURIComponent(state.drawer.slug);
+      const env = encodeURIComponent(state.drawer.env);
+      try {
+        // 实例级：版本 / 镜像 / 端口 / 备注
+        await api('PATCH', `/api/components/${slug}/envs/${env}/instance`, {
+          version: val('#mf-version'),
+          image: val('#mf-image'),
+          ports: splitList(val('#mf-ports')),
+          notes: val('#mf-notes'),
+        });
+        // 组件级：类型 / 标签
+        await api('PATCH', `/api/components/${slug}`, {
+          type: val('#mf-type'),
+          tags: splitList(val('#mf-tags')),
+        });
+        state.editingMeta = false;
+        await openDrawer(state.drawer.slug, state.drawer.env);
+        await loadComponents();
+        render();
+        toast('元数据已保存', 'ok');
+      } catch (e) { toast(e.message, 'err'); }
+      return;
+    }
+    case 'cmdk-example': {
+      const q = el.dataset.q;
+      $('#cmdk-input').value = q;
+      onSearchInput();
+      return;
+    }
+    case 'cmdk-var': {      const item = state.search.items[Number(el.dataset.idx)];
+      await searchCopyOrOpen(item, e.metaKey || e.ctrlKey);
+      return;
+    }
+    case 'cmdk-comp': {
+      const item = state.search.items[Number(el.dataset.idx)];
+      await searchCopyOrOpen(item, true);
+      return;
+    }
+    case 'import-open': {
+      state.imp = { step: 0, files: [], previews: [], policy: 'store' };
+      importModal();
+      return;
+    }
+    case 'modal-close': closeModal(); return;
+    case 'imp-next': {
+      if (state.imp.step === 0) {
+        try { await importParse(); } catch (err) { toast(err.message, 'err'); return; }
+        state.imp.step = 1;
+      } else if (state.imp.step === 1) {
+        state.imp.step = 2;
+      } else if (state.imp.step === 2) {
+        state.imp.step = 3;
+      }
+      importModal();
+      return;
+    }
+    case 'imp-back': {
+      state.imp.step = Math.max(0, state.imp.step - 1);
+      importModal();
+      return;
+    }
+    case 'imp-parse': {
+      state.imp.step = 2;
+      importModal();
+      return;
+    }
+    case 'imp-commit': {
+      try { await importCommit(); } catch (err) { toast(err.message, 'err'); }
+      return;
+    }
+    case 'imp-finish': {
+      closeModal();
+      state.view = 'overview';
+      render();
+      return;
+    }
+    case 'imp-remove': {
+      state.imp.files.splice(Number(el.dataset.i), 1);
+      importModal();
+      return;
+    }
+    case 'audit-clear': {
+      if (!confirm('清空全部变更历史？')) return;
+      await api('POST', '/api/audit/clear');
+      loadAudit();
+      return;
+    }
+    case 'history-clear': {
+      if (!confirm('清空全部变更历史？\n\n包括密码旧值副本，会一起删掉，删了就查不到「上次密码是多少」了。')) return;
+      await api('POST', '/api/history/clear', {});
+      await loadHistoryStats();
+      toast('已清空', 'ok');
+      return;
+    }
+    // ---------------------------------------------------------- 凭据台账
+    case 'cred-new': {
+      openEntryForm();
+      return;
