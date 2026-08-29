@@ -5098,3 +5098,103 @@ async function onClick(e) {
     case 'cred-new': {
       openEntryForm();
       return;
+    }
+    case 'cred-edit': {
+      openEntryForm(el.dataset.slug, el.dataset.env, el.dataset.label);
+      return;
+    }
+    case 'ef-save': {
+      await saveEntry();
+      return;
+    }
+    case 'cred-del': {
+      const { slug, env, label } = el.dataset;
+      const dropVars = confirm(
+        `删除连接条目「${label}」？\n\n` +
+        '确定 = 连同它引用的环境变量一起删掉；\n取消 = 只删条目，变量保留在 env 里。');
+      try {
+        await api('DELETE',
+          `/api/components/${encodeURIComponent(slug)}/envs/${encodeURIComponent(env)}/entries/${encodeURIComponent(label)}`,
+          { dropVars });
+        await loadCredentials();
+        await loadComponents();
+        toast('已删除', 'ok');
+      } catch (e) { toast(e.message, 'err'); }
+      return;
+    }
+    case 'cred-uri': {
+      const it = state.creds.items.find((x) =>
+        x.slug === el.dataset.slug && x.env === el.dataset.env && x.label === el.dataset.label);
+      if (!it) return;
+      let pwd = '';
+      if (it.password.isSecret && it.password.ref) {
+        try {
+          const r = await api('POST', '/api/secrets/reveal', { key: it.password.ref });
+          pwd = r.values[it.password.ref] ?? '';
+        } catch (e) { toast(e.message, 'err'); return; }
+      }
+      const scheme = it.scheme || 'x';
+      const auth = it.user.value ? `${it.user.value}${pwd ? `:${pwd}` : ''}@` : '';
+      const uri = `${scheme}://${auth}${it.host.value || ''}${it.port.value ? `:${it.port.value}` : ''}`;
+      await copyText(uri, '连接串');
+      return;
+    }
+    case 'cred-reveal': {
+      const it = state.creds.items.find((x) =>
+        x.slug === el.dataset.slug && x.env === el.dataset.env && x.label === el.dataset.label);
+      if (!it || !it.password.ref) return;
+      const k = `${it.slug}::${it.env}::${it.label}`;
+      try {
+        const r = await api('POST', '/api/secrets/reveal', { key: it.password.ref });
+        const v = r.values[it.password.ref];
+        if (v === undefined) { toast('密钥不存在', 'err'); return; }
+        state.creds.revealed = { ...(state.creds.revealed || {}), [k]: v };
+        render();
+        setTimeout(() => {
+          if (state.creds.revealed && state.creds.revealed[k]) {
+            delete state.creds.revealed[k];
+            if (state.view === 'credentials') render();
+          }
+        }, 30000);
+      } catch (e) { toast(e.message, 'err'); }
+      return;
+    }
+    case 'comp-new': {
+      openModal(`
+        <div class="modal-head"><h3>新建组件</h3></div>
+        <div class="modal-body">
+          <div class="form-grid">
+            <label class="full">组件名
+              <input type="text" data-act="cf-name" placeholder="redis / kafka / 某某网关">
+            </label>
+            <label>类型
+              <input type="text" data-act="cf-type" placeholder="cache / db / queue">
+            </label>
+            <label>标签
+              <input type="text" data-act="cf-tags" placeholder="核心,基础设施">
+            </label>
+            <label class="full">备注
+              <input type="text" data-act="cf-notes" placeholder="选填">
+            </label>
+          </div>
+          <div class="inline-note" style="margin-top:10px">
+            建好之后去「凭据」页记录连接地址和账号密码。</div>
+        </div>
+        <div class="modal-foot">
+          <button class="btn" data-act="modal-close">取消</button>
+          <button class="btn primary" data-act="cf-save">创建</button>
+        </div>`);
+      return;
+    }
+    case 'cf-save': {
+      const name = ($('#cf-name') || {}).value;
+      if (!name || !name.trim()) { toast('组件名不能为空', 'err'); return; }
+      const type = (($('#cf-type') || {}).value || '').trim();
+      const tags = (($('#cf-tags') || {}).value || '').split(/[,，]/).map((s) => s.trim()).filter(Boolean);
+      const notes = (($('#cf-notes') || {}).value || '').trim();
+      try {
+        await api('POST', '/api/components', { name: name.trim(), type, tags, notes });
+        closeModal();
+        await loadComponents();
+        toast(`已创建 ${name.trim()}`, 'ok');
+        state.view = 'credentials';
