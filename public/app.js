@@ -5198,3 +5198,103 @@ async function onClick(e) {
         await loadComponents();
         toast(`已创建 ${name.trim()}`, 'ok');
         state.view = 'credentials';
+        render();
+        await loadCredentials();
+      } catch (e) { toast(e.message, 'err'); }
+      return;
+    }
+    default:
+  }
+}
+
+function onInput(e) {
+  const el = e.target.closest('[data-act]');
+  if (!el) return;
+  const act = el.dataset.act;
+  if (act === 'filter-q') {
+    state.filters.q = el.value;
+    clearTimeout(onInput._t);
+    onInput._t = setTimeout(() => render(), 160);
+  }
+  if (act === 'cred-q') {
+    state.creds.q = el.value;
+    clearTimeout(onInput._t2);
+    onInput._t2 = setTimeout(() => render(), 160);
+  }
+  if (act === 'imp-comp') {
+    state.imp.previews[Number(el.dataset.i)].component = el.value;
+  }
+  if (act === 'drawer-edit-input' && state.editing) {
+    state.editing.draft = el.value;
+  }
+  if (act === 'bench-input' && state.gap) {
+    // 先记着，别急着重画 —— 一重画光标就没了
+    state.gap.drafts.set(el.dataset.key, el.value);
+  }
+  if (act === 'lf-q') {
+    state.lf.q = el.value;
+    state.lf.menuOpen = true;
+    // 清单是就地更新的 —— 不重画整页，光标才不会跳
+    renderLfMenu();
+  }
+  const f = state.creds.form;
+  if (f) {
+    const map = {
+      'ef-label': 'label', 'ef-host': 'host', 'ef-port': 'port',
+      'ef-user': 'user', 'ef-password': 'password', 'ef-notes': 'notes',
+    };
+    if (map[act]) {
+      f[map[act]] = el.value;
+      updateEntryPreview();
+    }
+  }
+}
+
+async function onChange(e) {
+  const el = e.target.closest('[data-act]');
+  if (!el) return;
+  const act = el.dataset.act;
+  switch (act) {
+    case 'row-select': {
+      if (el.checked) state.selected.add(el.dataset.key);
+      else state.selected.delete(el.dataset.key);
+      render();
+      renderSelectionBar();
+      return;
+    }
+    case 'select-all': {
+      const rows = visibleRows();
+      if (el.checked) rows.forEach((r) => state.selected.add(rowKey(r)));
+      else rows.forEach((r) => state.selected.delete(rowKey(r)));
+      render();
+      renderSelectionBar();
+      return;
+    }
+    case 'exp-pick': {
+      const k = `${el.dataset.slug}::${el.dataset.env}`;
+      const idx = state.exp.items.findIndex((i) => `${i.slug}::${i.env}` === k);
+      if (el.checked && idx < 0) state.exp.items.push({ slug: el.dataset.slug, env: el.dataset.env });
+      if (!el.checked && idx >= 0) state.exp.items.splice(idx, 1);
+      render();
+      return;
+    }
+    case 'exp-secrets': {
+      state.exp.includeSecrets = el.checked;
+      if (el.checked) {
+        const n = state.exp.items.reduce((acc, it) => {
+          const row = state.rows.find((r) => r.slug === it.slug && r.env === it.env);
+          return acc + (row ? row.secretCount : 0);
+        }, 0);
+        if (!confirm(`将把 ${n} 个密钥的明文写入导出文件。\n请确认文件不会被提交到 git 或放进云同步目录。\n\n继续？`)) {
+          el.checked = false;
+          state.exp.includeSecrets = false;
+        }
+      }
+      render();
+      return;
+    }
+    case 'exp-fmt': {
+      state.exp.format = el.value;
+      state.exp.preview = null;
+      render();
+      return;
