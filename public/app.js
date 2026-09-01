@@ -5298,3 +5298,103 @@ async function onChange(e) {
       state.exp.preview = null;
       render();
       return;
+    }
+    case 'diff-only': {
+      state.diff.onlyDiff = el.checked;
+      render();
+      return;
+    }
+    case 'rb-secrets': {
+      if (!state.rollback) return;
+      state.rollback.skipSecrets = el.checked;
+      renderDrawer();
+      return;
+    }
+    case 'diff-resolve': {
+      state.diff.resolve = el.checked;
+      render();
+      // 已经对比过一次的话，改了比较方式就自动重跑
+      if (state.diff.rows) await runDiff();
+      return;
+    }
+    case 'diff-slug': {
+      state.diff.slug = el.value;
+      state.diff.rows = null;
+      state.diff.a = null; state.diff.b = null;
+      render();
+      await runDiff();
+      return;
+    }
+    case 'diff-a': {
+      state.diff.a = el.value;
+      if (state.diff.b === el.value) {
+        const other = [...new Set(state.rows.filter((r) => r.slug === state.diff.slug).map((r) => r.env))]
+          .find((e) => e !== el.value);
+        state.diff.b = other || null;
+      }
+      state.diff.rows = null;
+      render();
+      await runDiff();
+      return;
+    }
+    case 'diff-b': {
+      state.diff.b = el.value;
+      state.diff.rows = null;
+      render();
+      await runDiff();
+      return;
+    }
+    case 'imp-policy': {
+      state.imp.policy = el.value;
+      importModal();
+      return;
+    }
+    case 'theme-set': {
+      state.theme = el.value;
+      localStorage.setItem('mw_theme', state.theme);
+      applyTheme();
+      return;
+    }
+    // ---------------------------------------------------------- 凭据台账
+    case 'ef-comp': {
+      state.creds.form.slug = el.value;
+      updateEntryPreview();
+      return;
+    }
+    case 'ef-env': {
+      state.creds.form.env = el.value;
+      updateEntryPreview();
+      return;
+    }
+    case 'ef-scheme': {
+      state.creds.form.scheme = el.value;
+      updateEntryPreview();
+      return;
+    }
+    case 'ef-secret': {
+      state.creds.form.secret = el.checked;
+      updateEntryPreview();
+      return;
+    }
+    case 'drawer-edit-secret': {
+      if (state.editing) state.editing.secret = el.checked;
+      return;
+    }
+    default:
+  }
+}
+
+function onKey(e) {
+  // 全局快捷键
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+    e.preventDefault();
+    state.search.open ? closeSearch() : openSearch();
+    return;
+  }
+  if (e.key === 'Escape') {
+    if (state.tm) { closeTimeline(); return; }
+    if (state.patch) { closePatch(); return; }
+    if (state.search.open) { closeSearch(); return; }
+    if (state.modal) { closeModal(); return; }
+    if (state.lf.menuOpen) { state.lf.menuOpen = false; renderLfMenu(); return; }
+    if (state.gap) { closeBench(); return; }
