@@ -5398,3 +5398,103 @@ function onKey(e) {
     if (state.modal) { closeModal(); return; }
     if (state.lf.menuOpen) { state.lf.menuOpen = false; renderLfMenu(); return; }
     if (state.gap) { closeBench(); return; }
+    if (state.drawer) { closeDrawer(); return; }
+    closeFilterPopover();
+    return;
+  }
+  // 生命线：输入变量名，回车直接看它
+  if (state.view === 'lifeline' && e.key === 'Enter' && e.target && e.target.id === 'lf-q') {
+    e.preventDefault();
+    const q = state.lf.q.trim();
+    if (!q) return;
+    const low = q.toLowerCase();
+    const hit = state.lf.keys.find((k) => k.key.toLowerCase() === low)
+      || state.lf.keys.find((k) => k.key.toLowerCase().includes(low));
+    openLifeline(hit ? hit.key : q);
+    return;
+  }
+  // 时间机器：方向键跳改动，Home/End 跳两端
+  if (state.tm) {
+    if (e.key === 'ArrowLeft') { e.preventDefault(); tmStep(-1); return; }
+    if (e.key === 'ArrowRight') { e.preventDefault(); tmStep(1); return; }
+    if (e.key === 'Home') { e.preventDefault(); tmSetPos(0); return; }
+    if (e.key === 'End') { e.preventDefault(); tmSetPos(1); return; }
+  }
+  // 工作台里：Ctrl/⌘+Enter 直接应用
+  if (state.patch && e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+    e.preventDefault();
+    const btn = $('#patch-apply');
+    if (btn && !btn.disabled) applyPatchNow();
+    return;
+  }
+  if (state.search.open) {
+    const n = state.search.items.length;
+    if (e.key === 'ArrowDown' && n) {
+      e.preventDefault();
+      state.search.idx = (state.search.idx + 1) % n;
+      renderSearchResults();
+    } else if (e.key === 'ArrowUp' && n) {
+      e.preventDefault();
+      state.search.idx = (state.search.idx - 1 + n) % n;
+      renderSearchResults();
+    } else if (e.key === 'Enter' && n) {
+      e.preventDefault();
+      const item = state.search.items[state.search.idx];
+      searchCopyOrOpen(item, e.metaKey || e.ctrlKey);
+    }
+    return;
+  }
+  if (state.editing && e.key === 'Enter') {
+    e.preventDefault();
+    drawerSave();
+    return;
+  }
+  if (state.editing && e.key === 'Escape') {
+    state.editing = null;
+    renderDrawer();
+  }
+  // 差异台里：回车 = 把这一条攒进待办
+  if (state.gap && e.key === 'Enter' && e.target.classList
+      && e.target.classList.contains('bi-in')) {
+    e.preventDefault();
+    const key = e.target.dataset.key;
+    const g = state.gap;
+    const val = e.target.value;
+    g.drafts.set(key, val);
+    if (g.pending.adds.has(key)) g.pending.adds.delete(key);
+    else g.pending.adds.set(key, val);
+    renderBench();
+    focusBenchInput(key);
+    return;
+  }
+}
+
+/** 重画之后把光标还给刚才那个输入框 —— 不然连着改两行就断了。 */
+function focusBenchInput(key) {
+  const el = document.querySelector(`#bench .bi-in[data-key="${CSS.escape(key)}"]`);
+  if (!el) return;
+  el.focus();
+  const v = el.value;
+  el.setSelectionRange(v.length, v.length);
+}
+
+async function drawerCopy(key, ref) {
+  if (ref) {
+    try {
+      const r = await api('POST', '/api/secrets/copy', { key: ref });
+      if (r.ok) { toast(`${key} 已复制`, 'ok'); return; }
+      await copyText(r.value || '', `${key} `);
+    } catch (e) { toast(e.message, 'err'); }
+  } else {
+    const v = state.drawerVars.find((x) => x.key === key);
+    await copyText(v ? v.value : '', `${key} `);
+  }
+}
+
+async function drawerReveal(key, ref) {
+  if (!ref) return;
+  try {
+    const r = await api('POST', '/api/secrets/reveal', { key: ref });
+    const val = r.values[ref];
+    if (val === undefined) { toast('密钥不存在', 'err'); return; }
+    if (!state.revealed) state.revealed = {};
