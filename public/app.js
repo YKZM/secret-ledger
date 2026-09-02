@@ -5598,3 +5598,81 @@ function openFilterPopover(anchor) {
   const kind = anchor.dataset.kind;
   const options = JSON.parse(anchor.dataset.options || '[]');
   const list = options.map((o) => {
+    const value = typeof o === 'string' ? o : o.value;
+    const label = typeof o === 'string' ? o : o.label;
+    const on = state.filters[kind] === value;
+    return `<label class="pick-item"><input type="radio" name="f-${kind}"
+      data-act="filter-set" data-kind="${kind}" data-value="${esc(value)}" ${on ? 'checked' : ''}>
+      <span>${esc(label)}</span></label>`;
+  }).join('');
+  popover = document.createElement('div');
+  popover.className = 'card';
+  popover.style.cssText = 'position:fixed;z-index:70;padding:6px;min-width:170px;box-shadow:var(--shadow-lg)';
+  popover.innerHTML = list + `<button class="btn sm" data-act="filter-clear-one"
+    data-kind="${kind}" style="width:100%;margin-top:4px">清除</button>`;
+  document.body.appendChild(popover);
+  const rect = anchor.getBoundingClientRect();
+  popover.style.left = `${Math.min(rect.left, innerWidth - 200)}px`;
+  popover.style.top = `${rect.bottom + 5}px`;
+  setTimeout(() => document.addEventListener('click', outsidePopover, { once: true }), 0);
+}
+function outsidePopover(e) {
+  if (popover && !popover.contains(e.target)) closeFilterPopover();
+  else if (popover) document.addEventListener('click', outsidePopover, { once: true });
+}
+function closeFilterPopover() {
+  if (popover) { popover.remove(); popover = null; }
+}
+
+// ---------------------------------------------------------------- 拖放导入
+
+document.addEventListener('DOMContentLoaded', () => {
+  boot();
+  document.addEventListener('dragover', (e) => {
+    const dz = $('#drop-zone');
+    if (dz) { e.preventDefault(); dz.classList.add('hot'); }
+  });
+  document.addEventListener('drop', async (e) => {
+    const dz = $('#drop-zone');
+    if (!dz) return;
+    e.preventDefault();
+    dz.classList.remove('hot');
+    const files = [...(e.dataTransfer?.files || [])];
+    await addFiles(files);
+  });
+  document.addEventListener('change', async (e) => {
+    if (e.target.id === 'file-input') {
+      await addFiles([...e.target.files]);
+    }
+  });
+});
+
+async function addFiles(files) {
+  const text = [];
+  for (const f of files) {
+    let content = '';
+    try { content = await f.text(); } catch { content = ''; }
+    text.push({ name: f.name, content });
+  }
+  state.imp.files.push(...text);
+  if (state.imp.step === 0) {
+    try { await importParse(); } catch { /* 下一步再解析 */ }
+  }
+  importModal();
+}
+
+document.addEventListener('click', (e) => {
+  const el = e.target.closest('[data-act="filter-set"]');
+  if (!el) return;
+  state.filters[el.dataset.kind] = el.dataset.value;
+  closeFilterPopover();
+  render();
+});
+
+document.addEventListener('click', (e) => {
+  const el = e.target.closest('[data-act="filter-clear-one"]');
+  if (!el) return;
+  state.filters[el.dataset.kind] = null;
+  closeFilterPopover();
+  render();
+});
