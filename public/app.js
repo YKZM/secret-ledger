@@ -5498,3 +5498,103 @@ async function drawerReveal(key, ref) {
     const val = r.values[ref];
     if (val === undefined) { toast('密钥不存在', 'err'); return; }
     if (!state.revealed) state.revealed = {};
+    state.revealed[key] = val;
+    renderDrawer();
+    setTimeout(() => {
+      if (state.revealed && state.revealed[key]) {
+        delete state.revealed[key];
+        if (state.drawer) renderDrawer();
+      }
+    }, 30000);
+  } catch (e) { toast(e.message, 'err'); }
+}
+
+async function drawerSave() {
+  const ed = state.editing;
+  if (!ed) return;
+  const body = { key: ed.key, value: ed.draft };
+  if (ed.secret && ed.originalSecret) body.secret = true;
+  try {
+    await api('PATCH',
+      `/api/components/${encodeURIComponent(state.drawer.slug)}/envs/${encodeURIComponent(state.drawer.env)}`,
+      body);
+    state.editing = null;
+    await refreshDrawerVars();
+    toast('已保存', 'ok');
+  } catch (e) { toast(e.message, 'err'); }
+}
+
+async function refreshDrawerVars() {
+  const d = await api('GET',
+    `/api/components/${encodeURIComponent(state.drawer.slug)}/envs/${encodeURIComponent(state.drawer.env)}`);
+  state.drawerVars = d.vars;
+  state.drawerInstance = d.instance;
+  renderDrawer();
+  await loadComponents();
+  if (state.view === 'overview') render();
+  // 改动过就该多一版 —— 时间线跟着更新
+  await loadDrawerHistory();
+}
+
+async function runDiff() {
+  if (!state.diff.slug) return;
+  if (!state.diff.a || !state.diff.b) return;
+  try {
+    const d = await api('GET',
+      `/api/diff?slug=${encodeURIComponent(state.diff.slug)}&a=${encodeURIComponent(state.diff.a)}&b=${encodeURIComponent(state.diff.b)}&resolve=${state.diff.resolve ? 1 : 0}`);
+    state.diff.rows = d.rows;
+    state.diff.diffCount = d.diffCount;
+    state.diff.expanded = false;
+    render();
+  } catch (e) { toast(e.message, 'err'); }
+}
+
+async function doExport(download) {
+  if (!state.exp.items.length) { toast('先选几项', 'err'); return; }
+  try {
+    const d = await api('POST', '/api/export', {
+      items: state.exp.items,
+      format: state.exp.format,
+      includeSecrets: state.exp.includeSecrets,
+    });
+    if (!download) {
+      state.exp.preview = d.content;
+      render();
+      return;
+    }
+    const blob = new Blob([d.content], { type: 'text/plain;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = d.filename;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    toast(`已导出 ${d.filename}`, 'ok');
+  } catch (e) { toast(e.message, 'err'); }
+}
+
+async function exportDiff() {
+  if (!state.diff.rows) { toast('先做一次对比', 'err'); return; }
+  const rows = state.diff.rows.filter((r) => r.diff);
+  const lines = [`| 变量 | ${state.diff.a} | ${state.diff.b} |`, '| --- | --- | --- |'];
+  for (const r of rows) {
+    const a = r.aRef ? `•••• ${r.aRef}` : (r.inA ? r.a : '—');
+    const b = r.bRef ? `•••• ${r.bRef}` : (r.inB ? r.b : '—');
+    lines.push(`| \`${r.key}\` | ${a} | ${b} |`);
+  }
+  const content = lines.join('\n');
+  const blob = new Blob([content], { type: 'text/markdown;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `diff-${state.diff.slug}-${state.diff.a}-vs-${state.diff.b}.md`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+
+// ---------------------------------------------------------------- 筛选浮层
+
+let popover = null;
+function openFilterPopover(anchor) {
+  closeFilterPopover();
+  const kind = anchor.dataset.kind;
+  const options = JSON.parse(anchor.dataset.options || '[]');
+  const list = options.map((o) => {
