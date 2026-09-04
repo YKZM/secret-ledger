@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<title>A · 三栏工作台</title><link rel="stylesheet" href="_base.css">
+<style>
+.stage{display:flex;height:100%}
+.list{flex:1;min-width:0;display:flex;flex-direction:column;overflow:hidden}
+.scroll{overflow:auto;flex:1}
+
+/* 组名单元格 */
+.comp{display:flex;align-items:baseline;gap:7px}
+.comp b{font-weight:550;font-size:13px}
+.comp .tag{transform:translateY(-1px)}
+
+/* 覆盖小条 */
+.cov{display:flex;align-items:center;gap:2px}
+.cov span{width:9px;height:3px;border-radius:1px;background:#e3e6ea}
+.cov span.f{background:#111827}
+.cov span.m{background:var(--bad)}
+.cov em{font-style:normal;font-size:11.5px;color:var(--ink-3);margin-left:5px}
+
+/* 右侧详情 */
+.detail{width:356px;flex:0 0 356px;border-left:1px solid var(--line);background:var(--panel);
+  display:flex;flex-direction:column;overflow:hidden}
+.d-head{padding:14px 16px 12px;border-bottom:1px solid var(--line-2)}
+.d-title{display:flex;align-items:center;gap:8px}
+.d-title h2{margin:0;font-size:15px;font-weight:600}
+.d-meta{margin-top:6px;display:flex;align-items:center;gap:10px;font-size:12px;color:var(--ink-3)}
+.d-tabs{display:flex;gap:14px;padding:0 16px;border-bottom:1px solid var(--line-2);flex:0 0 auto}
+.d-tabs b{font-weight:550;font-size:12.5px;color:var(--ink);padding:9px 0 8px;border-bottom:2px solid #111827}
+.d-tabs span{font-size:12.5px;color:var(--ink-3);padding:9px 0 8px}
+.d-body{overflow:auto;flex:1}
+.vrow{display:flex;align-items:center;gap:10px;height:34px;padding:0 16px;border-bottom:1px solid #f4f5f7}
+.vrow .k{font-family:var(--mono);font-size:11.5px;color:var(--ink-2);width:150px;flex:0 0 150px;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.vrow .v{font-family:var(--mono);font-size:11.5px;color:var(--ink);margin-left:auto;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:150px}
+.vrow .v.secret{color:var(--ink-3);letter-spacing:.1em}
+.vrow.diff{background:#fffbf2}
+.vrow.diff .v{color:var(--warn)}
+.vrow .mk{width:5px;flex:0 0 5px;height:5px;border-radius:50%;background:var(--warn)}
+.vrow .mk.none{background:transparent}
+.d-sec{padding:11px 16px 6px;font-size:10.5px;color:var(--ink-3);letter-spacing:.06em;background:var(--panel-2);
+  border-bottom:1px solid var(--line-2)}
+.d-foot{flex:0 0 auto;border-top:1px solid var(--line);padding:10px 16px;display:flex;gap:6px;background:var(--panel-2)}
+</style></head>
+<body>
+<div class="app">
+  <aside class="rail">
+    <div class="brand"><i>mw</i><b>中间件管理</b></div>
+    <div class="rail-group">清单</div>
+    <nav class="nav">
+      <a class="on" href="#"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M9 10v10"/></svg>实例<span class="dot">1</span></a>
+      <a href="#"><svg viewBox="0 0 24 24"><path d="M4 4h16v16H4z"/><path d="M4 10h16M10 4v16"/></svg>覆盖矩阵</a>
+      <a href="#"><svg viewBox="0 0 24 24"><path d="M12 3v18M3 12h18"/><circle cx="12" cy="12" r="4"/></svg>体检<span class="n">4</span></a>
+      <a href="#"><svg viewBox="0 0 24 24"><path d="M17 8a5 5 0 1 0-10 0v3l-2 3v1h14v-1l-2-3V8z"/><path d="M10 18a2 2 0 0 0 4 0"/></svg>凭据</a>
+    </nav>
+    <div class="rail-group">关系</div>
+    <nav class="nav">
+      <a href="#"><svg viewBox="0 0 24 24"><path d="M6 3v6a4 4 0 0 0 4 4h8"/><circle cx="6" cy="3" r="0"/><path d="M14 9l4 4-4 4"/></svg>变量世系</a>
+      <a href="#"><svg viewBox="0 0 24 24"><path d="M4 8h10M18 8h2M4 16h4M12 16h8"/><circle cx="16" cy="8" r="2"/><circle cx="10" cy="16" r="2"/></svg>环境落差</a>
+      <a href="#"><svg viewBox="0 0 24 24"><path d="M8 4v16M8 4l-3 3M8 4l3 3M16 20V4M16 20l-3-3M16 20l3-3"/></svg>对比</a>
+    </nav>
+    <div class="rail-group">其它</div>
+    <nav class="nav">
+      <a href="#"><svg viewBox="0 0 24 24"><path d="M12 3v12M12 15l-4-4M12 15l4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>导出</a>
+      <a href="#"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1l2-1.5-2-3.4-2.3 1a7 7 0 0 0-1.7-1L14.5 3h-5l-.4 2.5a7 7 0 0 0-1.7 1l-2.3-1-2 3.4 2 1.5a7 7 0 0 0 0 2l-2 1.5 2 3.4 2.3-1a7 7 0 0 0 1.7 1L9.5 21h5l.4-2.5a7 7 0 0 0 1.7-1l2.3 1 2-3.4-2-1.5a7 7 0 0 0 .1-1z"/></svg>设置</a>
+    </nav>
+  </aside>
+
+  <main class="main">
+    <header class="head">
+      <h1>实例</h1>
+      <span class="sub">9 个实例 · 4 个组件 · 3 个环境</span>
+      <div class="right">
+        <button class="btn">导入 .env</button>
+        <button class="btn primary">＋ 新组件</button>
+      </div>
+    </header>
+
+    <div class="bar">
+      <div class="search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M16.5 16.5L21 21"/></svg>搜索组件、变量…<span class="kbd">⌘K</span></div>
+      <button class="chip"><b>环境</b><span class="cv">3</span>▾</button>
+      <button class="chip"><b>类型</b><span class="cv">3</span>▾</button>
+      <button class="chip"><b>状态</b><span class="cv">3</span>▾</button>
+      <div style="margin-left:auto;display:flex;align-items:center;gap:10px">
+        <span style="font-size:12px;color:var(--ink-3)">按基线 <b style="color:var(--ink-2);font-weight:550">prod</b> 判定</span>
+        <div class="seg"><button class="on">全部 9</button><button>有问题 5</button></div>
+      </div>
+    </div>
+
+    <div class="stage">
+      <div class="list">
+        <div class="scroll">
+          <table>
+            <thead><tr>
+              <th style="width:210px">组件</th><th style="width:96px">环境</th><th style="width:64px">版本</th>
+              <th style="width:150px">变量覆盖</th><th style="width:64px">密钥</th>
+              <th>与基线</th><th>最近改动</th>
+            </tr></thead>
+            <tbody>
