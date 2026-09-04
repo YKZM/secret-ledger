@@ -98,3 +98,77 @@
               <th>与基线</th><th>最近改动</th>
             </tr></thead>
             <tbody>
+              <tr class="row"><td><div class="comp"><b>app-gateway</b><span class="tag">app</span></div></td>
+                <td><span class="envd prod"><i></i>prod</span></td><td class="mono">v1</td>
+                <td><div class="cov"><span class="f"></span><span class="f"></span><span class="f"></span><span class="f"></span><em>4/4</em></div></td>
+                <td class="mono muted">1</td><td><span class="st ok"><i></i>基线</span></td><td class="muted">—</td></tr>
+
+              <tr class="row" style="background:#f7f9fc"><td><div class="comp"><b>app-gateway</b><span class="tag">app</span></div></td>
+                <td><span class="envd dev"><i></i>dev</span></td><td class="mono">v1</td>
+                <td><div class="cov"><span class="f"></span><span class="f"></span><span class="f"></span><span class="f"></span><em>4/4</em></div></td>
+                <td class="mono muted">1</td><td><span class="st warn"><i></i>2 个值不同</span></td><td class="muted">昨天</td></tr>
+
+              <tr class="row"><td><div class="comp"><b>MySQL</b><span class="tag">db</span></div></td>
+                <td><span class="envd prod"><i></i>prod</span></td><td class="mono">v1</td>
+                <td><div class="cov"><span class="f"></span><span class="f"></span><span class="f"></span><span class="f"></span><span class="f"></span><em>5/5</em></div></td>
+                <td class="mono muted">1</td><td><span class="st ok"><i></i>基线</span></td><td class="muted">—</td></tr>
+
+              <tr class="row"><td><div class="comp"><b>MySQL</b><span class="tag">db</span></div></td>
+                <td><span class="envd dev"><i></i>dev</span></td><td class="mono">v1</td>
+                <td><div class="cov"><span class="f"></span><span class="f"></span><span class="f"></span><span class="m"></span><em>3/5</em></div></td>
+                <td class="mono muted">1</td><td><span class="st bad"><i></i>缺 MYSQL_DATABASE</span></td><td class="muted">3 天前</td></tr>
+
+              <tr class="row"><td><div class="comp"><b>Redis</b><span class="tag">cache</span></div></td>
+                <td><span class="envd prod"><i></i>prod</span></td><td class="mono">v1</td>
+                <td><div class="cov"><span class="f"></span><span class="f"></span><span class="f"></span><span class="f"></span><span class="f"></span><em>5/5</em></div></td>
+                <td class="mono muted">1</td><td><span class="st ok"><i></i>基线</span></td><td class="muted">—</td></tr>
+
+              <tr class="row"><td><div class="comp"><b>Redis</b><span class="tag">cache</span></div></td>
+                <td><span class="envd dev"><i></i>dev</span></td><td class="mono">v1</td>
+                <td><div class="cov"><span class="f"></span><span class="f"></span><span class="f"></span><span class="f"></span><span class="f"></span><em>5/5</em></div></td>
+                <td class="mono muted">1</td><td><span class="st warn"><i></i>2 个值不同 · 多 1 个</span></td><td class="muted">2 小时前</td></tr>
+
+              <tr class="row"><td><div class="comp"><b>Redis</b><span class="tag">cache</span></div></td>
+                <td><span class="envd test"><i></i>test</span></td><td class="mono">v1</td>
+                <td><div class="cov"><span class="f"></span><span class="f"></span><span class="f"></span><span class="f"></span><span class="f"></span><em>5/5</em></div></td>
+                <td class="mono muted">1</td><td><span class="st warn"><i></i>2 个值不同</span></td><td class="muted">2 小时前</td></tr>
+
+              <tr class="row"><td><div class="comp"><b>worker</b><span class="tag">app</span></div></td>
+                <td><span class="envd prod"><i></i>prod</span></td><td class="mono">v1</td>
+                <td><div class="cov"><span class="f"></span><span class="f"></span><em>2/2</em></div></td>
+                <td class="mono muted">0</td><td><span class="st ok"><i></i>基线</span></td><td class="muted">—</td></tr>
+
+              <tr class="row"><td><div class="comp"><b>worker</b><span class="tag">app</span></div></td>
+                <td><span class="envd dev"><i></i>dev</span></td><td class="mono">v1</td>
+                <td><div class="cov"><span class="f"></span><span class="f"></span><em>2/2</em></div></td>
+                <td class="mono muted">0</td><td><span class="st warn"><i></i>2 个值不同</span></td><td class="muted">昨天</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <aside class="detail">
+        <div class="d-head">
+          <div class="d-title"><h2>app-gateway</h2><span class="tag">app</span><span class="envd dev" style="margin-left:auto"><i></i>dev</span></div>
+          <div class="d-meta"><span class="mono">v1</span><span>·</span><span>4 个变量 · 1 个密钥</span><span>·</span><span>昨天改过</span></div>
+        </div>
+        <div class="d-tabs"><b>变量 4</b><span>密钥 1</span><span>元数据</span><span>历史</span></div>
+        <div class="d-body">
+          <div class="d-sec">与 prod 不同 · 2</div>
+          <div class="vrow diff"><i class="mk"></i><span class="k">GATEWAY_MYSQL_URL</span><span class="v">mysql://dev…</span></div>
+          <div class="vrow diff"><i class="mk"></i><span class="k">GATEWAY_REDIS_URL</span><span class="v">redis://dev…</span></div>
+          <div class="d-sec">相同 · 2</div>
+          <div class="vrow"><i class="mk none"></i><span class="k">GATEWAY_PORT</span><span class="v">8080</span></div>
+          <div class="vrow"><i class="mk none"></i><span class="k">GATEWAY_LOG_LEVEL</span><span class="v">info</span></div>
+          <div class="d-sec">密钥 · 1</div>
+          <div class="vrow"><i class="mk none"></i><span class="k">GATEWAY_TOKEN</span><span class="v secret">••••••••</span></div>
+        </div>
+        <div class="d-foot">
+          <button class="btn" style="flex:1">推到 prod</button>
+          <button class="btn primary" style="flex:1">编辑变量</button>
+        </div>
+      </aside>
+    </div>
+  </main>
+</div>
+</body></html>
