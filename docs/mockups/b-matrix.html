@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<title>B · 矩阵控制台</title><link rel="stylesheet" href="_base.css">
+<style>
+.wrap{flex:1;min-width:0;display:flex;overflow:hidden}
+.col{flex:1;min-width:0;display:flex;flex-direction:column;overflow:hidden}
+
+/* KPI 行 —— 一行数字，不是四个方块 */
+.kpis{display:flex;align-items:center;gap:0;padding:12px 20px;border-bottom:1px solid var(--line-2);
+  background:var(--panel);flex:0 0 auto}
+.kpi{padding:0 18px;border-right:1px solid var(--line-2);display:flex;align-items:baseline;gap:6px}
+.kpi:first-child{padding-left:0}
+.kpi b{font-size:18px;font-weight:600;letter-spacing:-.02em}
+.kpi span{font-size:12px;color:var(--ink-3)}
+.kpi.bad b{color:var(--bad)} .kpi.warn b{color:var(--warn)} .kpi.ok b{color:var(--ok)}
+
+/* 矩阵 */
+.mx-wrap{flex:1;overflow:auto;padding:0 20px 20px}
+table.mx{width:100%;border-collapse:separate;border-spacing:0}
+.mx th{height:38px;font-size:10.5px;letter-spacing:.07em;color:var(--ink-3);font-weight:500;
+  border-bottom:1px solid var(--line);background:var(--bg);padding:0 10px;position:sticky;top:0;z-index:3}
+.mx th .ec{display:flex;align-items:center;gap:5px;font-size:11.5px;letter-spacing:0;color:var(--ink-2);font-weight:600}
+.mx th .em{font-size:10.5px;color:var(--ink-3);font-weight:400;margin-left:6px}
+.mx td{padding:0;border-bottom:1px solid var(--line);vertical-align:top}
+.mx tr:hover .cell{background:#fafbfd}
+
+.who{width:230px;padding:11px 10px 11px 0}
+.who .nm{display:flex;align-items:center;gap:7px}
+.who b{font-size:13.5px;font-weight:600}
+.who .mt{font-size:11.5px;color:var(--ink-3);margin-top:3px}
+
+.cell{padding:10px;height:66px;border-left:1px solid var(--line-2);cursor:pointer}
+.cell .ln1{display:flex;align-items:center;gap:5px;font-size:12px;font-weight:500}
+.cell .ln1 i{width:6px;height:6px;border-radius:50%;flex:0 0 auto}
+.cell .ln2{font-size:11.5px;color:var(--ink-3);margin-top:4px;display:flex;align-items:center;gap:6px}
+.cell .bar2{display:flex;gap:2px;margin-top:8px}
+.cell .bar2 s{display:block;height:3px;flex:1;border-radius:1px;background:#e3e6ea}
+.cell .bar2 s.f{background:#111827}
+.cell .bar2 s.m{background:var(--bad)}
+.cell.ok .ln1{color:var(--ok)} .cell.ok .ln1 i{background:var(--ok)}
+.cell.warn .ln1{color:var(--warn)} .cell.warn .ln1 i{background:var(--warn)}
+.cell.bad .ln1{color:var(--bad)} .cell.bad .ln1 i{background:var(--bad)}
+.cell.none{background:repeating-linear-gradient(45deg,#fbfbfc,#fbfbfc 6px,#f7f8f9 6px,#f7f8f9 12px)}
+.cell.none .ln1{color:#b9c0cb;font-weight:400} .cell.none .ln1 i{background:#d5dae1}
+.cell.none .ln2,.cell.none .bar2{display:none}
+
+/* 右栏待办 */
+.feed{width:312px;flex:0 0 312px;border-left:1px solid var(--line);background:var(--panel);
+  display:flex;flex-direction:column;overflow:hidden}
+.feed-h{height:44px;display:flex;align-items:center;gap:7px;padding:0 16px;border-bottom:1px solid var(--line-2)}
+.feed-h b{font-size:12.5px;font-weight:600}
+.feed-h em{font-style:normal;font-size:11px;color:#fff;background:var(--bad);border-radius:9px;padding:1px 6px}
+.feed-b{overflow:auto;flex:1}
+.it{display:block;padding:12px 16px;border-bottom:1px solid var(--line-2);text-decoration:none;color:inherit}
+.it:hover{background:#fafbfd}
+.it .t{display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:550}
+.it .t i{width:6px;height:6px;border-radius:50%;flex:0 0 auto}
+.it.bad .t i{background:var(--bad)} .it.warn .t i{background:var(--warn)}
+.it .s{font-size:11.5px;color:var(--ink-3);margin-top:3px;padding-left:12px}
+.it .a{font-size:11.5px;color:var(--accent);margin-top:6px;padding-left:12px}
+.feed-f{flex:0 0 auto;padding:10px 16px;border-top:1px solid var(--line);font-size:11.5px;color:var(--ink-3)}
+</style></head>
+<body>
+<div class="app">
+  <aside class="rail">
+    <div class="brand"><i>mw</i><b>中间件管理</b></div>
+    <div class="rail-group">清单</div>
+    <nav class="nav">
+      <a class="on" href="#"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M9 10v10"/></svg>总览</a>
+      <a href="#"><svg viewBox="0 0 24 24"><path d="M4 4h16v16H4z"/><path d="M4 10h16M10 4v16"/></svg>覆盖矩阵</a>
+      <a href="#"><svg viewBox="0 0 24 24"><path d="M12 3v18M3 12h18"/><circle cx="12" cy="12" r="4"/></svg>体检<span class="n">4</span></a>
+      <a href="#"><svg viewBox="0 0 24 24"><path d="M17 8a5 5 0 1 0-10 0v3l-2 3v1h14v-1l-2-3V8z"/><path d="M10 18a2 2 0 0 0 4 0"/></svg>凭据</a>
+    </nav>
+    <div class="rail-group">关系</div>
+    <nav class="nav">
+      <a href="#"><svg viewBox="0 0 24 24"><path d="M6 3v6a4 4 0 0 0 4 4h8"/><path d="M14 9l4 4-4 4"/></svg>变量世系</a>
+      <a href="#"><svg viewBox="0 0 24 24"><path d="M4 8h10M18 8h2M4 16h4M12 16h8"/><circle cx="16" cy="8" r="2"/><circle cx="10" cy="16" r="2"/></svg>环境落差</a>
+      <a href="#"><svg viewBox="0 0 24 24"><path d="M8 4v16M8 4l-3 3M8 4l3 3M16 20V4M16 20l-3-3M16 20l3-3"/></svg>对比</a>
+    </nav>
+    <div class="rail-group">其它</div>
+    <nav class="nav">
+      <a href="#"><svg viewBox="0 0 24 24"><path d="M12 3v12M12 15l-4-4M12 15l4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>导出</a>
+      <a href="#"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1A1.6 1.6 0 0 0 9 19.4a1.6 1.6 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1A1.6 1.6 0 0 0 4.6 9a1.6 1.6 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 1.8.3H9a1.6 1.6 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 1 1.5 1.6 1.6 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0-.3 1.8V9a1.6 1.6 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1z"/></svg>设置</a>
+    </nav>
+  </aside>
+
+  <div class="wrap">
+    <div class="col">
+      <header class="head">
+        <h1>总览</h1>
+        <span class="sub">每个组件的每个环境，记全了没有</span>
+        <div class="right">
+          <button class="btn">导入 .env</button>
+          <button class="btn primary">＋ 新组件</button>
+        </div>
+      </header>
+
+      <div class="kpis">
+        <div class="kpi"><b>4</b><span>组件</span></div>
+        <div class="kpi"><b>9</b><span>实例</span></div>
