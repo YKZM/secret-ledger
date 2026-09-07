@@ -98,3 +98,65 @@ table.mx{width:100%;border-collapse:separate;border-spacing:0}
       <div class="kpis">
         <div class="kpi"><b>4</b><span>组件</span></div>
         <div class="kpi"><b>9</b><span>实例</span></div>
+        <div class="kpi bad"><b>1</b><span>缺变量</span></div>
+        <div class="kpi warn"><b>4</b><span>值与基线不同</span></div>
+        <div class="kpi ok"><b>4</b><span>完全同步</span></div>
+        <div style="margin-left:auto;display:flex;gap:6px">
+          <button class="chip"><b>类型</b><span class="cv">3</span>▾</button>
+          <button class="chip"><b>标签</b><span class="cv">6</span>▾</button>
+        </div>
+      </div>
+
+      <div class="mx-wrap">
+        <table class="mx">
+          <thead><tr>
+            <th class="who" style="padding-left:0">组件</th>
+            <th><div class="ec"><span class="envd prod"><i></i>prod</span><span class="em">基线 · 4/4</span></div></th>
+            <th><div class="ec"><span class="envd dev"><i></i>dev</span><span class="em">4/4</span></div></th>
+            <th><div class="ec"><span class="envd test"><i></i>test</span><span class="em">1/4</span></div></th>
+          </tr></thead>
+          <tbody>
+            <tr>
+              <td class="who"><div class="nm"><b>app-gateway</b><span class="tag">app</span></div><div class="mt">网关 · 2 个环境</div></td>
+              <td><div class="cell ok"><div class="ln1"><i></i>同步</div><div class="ln2">4 变量 · v1</div><div class="bar2"><s class="f"></s><s class="f"></s><s class="f"></s><s class="f"></s></div></div></td>
+              <td><div class="cell warn"><div class="ln1"><i></i>2 个值不同</div><div class="ln2">4 变量 · v1</div><div class="bar2"><s class="f"></s><s class="f"></s><s class="f"></s><s class="f"></s></div></div></td>
+              <td><div class="cell none"><div class="ln1"><i></i>没有这个环境</div></div></td>
+            </tr>
+            <tr>
+              <td class="who"><div class="nm"><b>MySQL</b><span class="tag">db</span></div><div class="mt">数据库 · 2 个环境</div></td>
+              <td><div class="cell ok"><div class="ln1"><i></i>同步</div><div class="ln2">5 变量 · v1</div><div class="bar2"><s class="f"></s><s class="f"></s><s class="f"></s><s class="f"></s><s class="f"></s></div></div></td>
+              <td><div class="cell bad"><div class="ln1"><i></i>缺 1 个变量</div><div class="ln2">4 变量 · v1 · MYSQL_DATABASE</div><div class="bar2"><s class="f"></s><s class="f"></s><s class="f"></s><s class="m"></s><s class="m"></s></div></div></td>
+              <td><div class="cell none"><div class="ln1"><i></i>没有这个环境</div></div></td>
+            </tr>
+            <tr>
+              <td class="who"><div class="nm"><b>Redis</b><span class="tag">cache</span></div><div class="mt">缓存 · 3 个环境</div></td>
+              <td><div class="cell ok"><div class="ln1"><i></i>同步</div><div class="ln2">5 变量 · v1</div><div class="bar2"><s class="f"></s><s class="f"></s><s class="f"></s><s class="f"></s><s class="f"></s></div></div></td>
+              <td><div class="cell warn"><div class="ln1"><i></i>2 个值不同 · 多 1 个</div><div class="ln2">6 变量 · v1</div><div class="bar2"><s class="f"></s><s class="f"></s><s class="f"></s><s class="f"></s><s class="f"></s></div></div></td>
+              <td><div class="cell warn"><div class="ln1"><i></i>2 个值不同</div><div class="ln2">5 变量 · v1</div><div class="bar2"><s class="f"></s><s class="f"></s><s class="f"></s><s class="f"></s><s class="f"></s></div></div></td>
+            </tr>
+            <tr>
+              <td class="who"><div class="nm"><b>worker</b><span class="tag">app</span></div><div class="mt">异步任务 · 2 个环境</div></td>
+              <td><div class="cell ok"><div class="ln1"><i></i>同步</div><div class="ln2">2 变量 · v1</div><div class="bar2"><s class="f"></s><s class="f"></s></div></div></td>
+              <td><div class="cell warn"><div class="ln1"><i></i>2 个值不同</div><div class="ln2">2 变量 · v1</div><div class="bar2"><s class="f"></s><s class="f"></s></div></div></td>
+              <td><div class="cell none"><div class="ln1"><i></i>没有这个环境</div></div></td>
+            </tr>
+          </tbody>
+        </table>
+        <div style="padding:14px 2px;font-size:11.5px;color:var(--ink-3)">
+          <span class="muted">斜纹 = 这个组件本来就没有这个环境。</span> 点任意格子看它的变量明细。
+        </div>
+      </div>
+    </div>
+
+    <aside class="feed">
+      <div class="feed-h"><b>要处理</b><em>3</em><span style="margin-left:auto;font-size:11.5px;color:var(--ink-3)">按严重度</span></div>
+      <div class="feed-b">
+        <a class="it bad" href="#"><div class="t"><i></i>MySQL / dev 缺 MYSQL_DATABASE</div><div class="s">prod 有，dev 没有 —— 启动会拿不到库名</div><div class="a">从 prod 补上 →</div></a>
+        <a class="it warn" href="#"><div class="t"><i></i>Redis 的密码在 3 个环境里是同一个</div><div class="s">Redis/dev · Redis/prod · Redis/test</div><div class="a">轮换时三处一起改 →</div></a>
+        <a class="it warn" href="#"><div class="t"><i></i>worker / dev 和 prod 有 2 个值不同</div><div class="s">WORKER_CONCURRENCY · WORKER_QUEUE_URL</div><div class="a">看看差在哪 →</div></a>
+      </div>
+      <div class="feed-f">上次体检 2 小时前 · <span style="color:var(--accent)">重新体检</span></div>
+    </aside>
+  </div>
+</div>
+</body></html>
