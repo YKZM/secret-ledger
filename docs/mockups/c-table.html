@@ -98,3 +98,75 @@ tr.exp td{background:#fbfcfd;border-bottom:1px solid var(--line);padding:0}
         <tbody>
           <tr><td><div class="gr"><p><b>app-gateway</b><span class="tag">app</span></p></div></td>
             <td><span class="env prod"><i></i>prod</span></td><td class="num">v1</td>
+            <td><span class="vcell"><span class="num">4/4</span><span class="covbar"><s class="f"></s><s class="f"></s><s class="f"></s><s class="f"></s></span></span></td>
+            <td class="num">1</td><td><span class="st ok"><i></i>基线</span></td><td class="muted">—</td><td class="muted">›</td></tr>
+
+          <tr style="background:#f7f9fc"><td><div class="gr"><p><b>app-gateway</b><span class="tag">app</span></p></div></td>
+            <td><span class="env dev"><i></i>dev</span></td><td class="num">v1</td>
+            <td><span class="vcell"><span class="num">4/4</span><span class="covbar"><s class="f"></s><s class="f"></s><s class="f"></s><s class="f"></s></span></span></td>
+            <td class="num">1</td><td><span class="st warn"><i></i>2 个值不同</span></td><td class="muted">昨天</td><td class="muted">▾</td></tr>
+
+          <tr class="exp"><td colspan="8">
+            <div class="inner">
+              <div class="variables">
+                <table class="vt">
+                  <thead><tr><th style="padding-left:0;width:190px">变量</th><th>dev</th><th style="width:90px">prod（基线）</th><th style="width:56px"></th></tr></thead>
+                  <tbody>
+                    <tr class="d"><td class="k">GATEWAY_MYSQL_URL</td><td class="v">mysql://root@dev-db:3306/app</td><td class="v muted">mysql://root@prod-db…</td><td><span class="st warn" style="font-size:11px"><i></i>不同</span></td></tr>
+                    <tr class="d"><td class="k">GATEWAY_REDIS_URL</td><td class="v">redis://dev-redis:6379/0</td><td class="v muted">redis://prod-redis…</td><td><span class="st warn" style="font-size:11px"><i></i>不同</span></td></tr>
+                    <tr><td class="k">GATEWAY_PORT</td><td class="v">8080</td><td class="v muted">8080</td><td><span class="st ok" style="font-size:11px"><i></i>一致</span></td></tr>
+                    <tr><td class="k">GATEWAY_LOG_LEVEL</td><td class="v">info</td><td class="v muted">info</td><td><span class="st ok" style="font-size:11px"><i></i>一致</span></td></tr>
+                    <tr><td class="k">GATEWAY_TOKEN <span class="tag" style="font-size:10px">密钥</span></td><td class="v muted">••••••••</td><td class="v muted">••••••••</td><td><span class="st ok" style="font-size:11px"><i></i>一致</span></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="side">
+                <div class="kv"><b>镜像</b><span>—</span></div>
+                <div class="kv"><b>端口</b><span>8080</span></div>
+                <div class="kv"><b>负责人</b><span>local</span></div>
+                <div class="kv"><b>最后改动</b><span>昨天 18:20</span></div>
+                <div class="acts"><button class="btn" style="flex:1">推到 prod</button><button class="btn primary" style="flex:1">编辑</button></div>
+              </div>
+            </div>
+          </td></tr>
+
+          <tr><td><div class="gr"><p><b>MySQL</b><span class="tag">db</span></p></div></td>
+            <td><span class="env prod"><i></i>prod</span></td><td class="num">v1</td>
+            <td><span class="vcell"><span class="num">5/5</span><span class="covbar"><s class="f"></s><s class="f"></s><s class="f"></s><s class="f"></s><s class="f"></s></span></span></td>
+            <td class="num">1</td><td><span class="st ok"><i></i>基线</span></td><td class="muted">—</td><td class="muted">›</td></tr>
+
+          <tr><td><div class="gr"><p><b>MySQL</b><span class="tag">db</span></p></div></td>
+            <td><span class="env dev"><i></i>dev</span></td><td class="num">v1</td>
+            <td><span class="vcell"><span class="num">4/5</span><span class="covbar"><s class="f"></s><s class="f"></s><s class="f"></s><s class="f"></s><s class="m"></s></span></span></td>
+            <td class="num">1</td><td><span class="st bad"><i></i>缺 MYSQL_DATABASE</span></td><td class="muted">3 天前</td><td class="muted">›</td></tr>
+
+          <tr><td><div class="gr"><p><b>Redis</b><span class="tag">cache</span></p></div></td>
+            <td><span class="env prod"><i></i>prod</span></td><td class="num">v1</td>
+            <td><span class="vcell"><span class="num">5/5</span><span class="covbar"><s class="f"></s><s class="f"></s><s class="f"></s><s class="f"></s><s class="f"></s></span></span></td>
+            <td class="num">1</td><td><span class="st ok"><i></i>基线</span></td><td class="muted">—</td><td class="muted">›</td></tr>
+
+          <tr><td><div class="gr"><p><b>Redis</b><span class="tag">cache</span></p></div></td>
+            <td><span class="env dev"><i></i>dev</span></td><td class="num">v1</td>
+            <td><span class="vcell"><span class="num">5/5</span><span class="covbar"><s class="f"></s><s class="f"></s><s class="f"></s><s class="f"></s><s class="f"></s></span></span></td>
+            <td class="num">1</td><td><span class="st warn"><i></i>2 个值不同 · 多 1 个变量</span></td><td class="muted">2 小时前</td><td class="muted">›</td></tr>
+
+          <tr><td><div class="gr"><p><b>Redis</b><span class="tag">cache</span></p></div></td>
+            <td><span class="env test"><i></i>test</span></td><td class="num">v1</td>
+            <td><span class="vcell"><span class="num">5/5</span><span class="covbar"><s class="f"></s><s class="f"></s><s class="f"></s><s class="f"></s><s class="f"></s></span></span></td>
+            <td class="num">1</td><td><span class="st warn"><i></i>2 个值不同</span></td><td class="muted">2 小时前</td><td class="muted">›</td></tr>
+
+          <tr><td><div class="gr"><p><b>worker</b><span class="tag">app</span></p></div></td>
+            <td><span class="env prod"><i></i>prod</span></td><td class="num">v1</td>
+            <td><span class="vcell"><span class="num">2/2</span><span class="covbar"><s class="f"></s><s class="f"></s></span></span></td>
+            <td class="num">0</td><td><span class="st ok"><i></i>基线</span></td><td class="muted">—</td><td class="muted">›</td></tr>
+
+          <tr><td><div class="gr"><p><b>worker</b><span class="tag">app</span></p></div></td>
+            <td><span class="env dev"><i></i>dev</span></td><td class="num">v1</td>
+            <td><span class="vcell"><span class="num">2/2</span><span class="covbar"><s class="f"></s><s class="f"></s></span></span></td>
+            <td class="num">0</td><td><span class="st warn"><i></i>2 个值不同</span></td><td class="muted">昨天</td><td class="muted">›</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+</body></html>
