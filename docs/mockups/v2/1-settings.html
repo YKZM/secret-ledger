@@ -98,3 +98,39 @@ body{font:13px/1.45 system-ui,-apple-system,"PingFang SC",sans-serif;background:
           <div class="val"><span class="pill ok"><i></i>基线</span></div><div class="chev">›</div></div>
         <div class="row"><div class="nm">MySQL<em>db · 数据库</em></div>
           <div class="env prod"><i></i>prod</div><div class="mid">5 个变量 · 1 个密钥</div>
+          <div class="val"><span class="pill ok"><i></i>基线</span></div><div class="chev">›</div></div>
+        <div class="row"><div class="nm">Redis<em>cache · 缓存</em></div>
+          <div class="env prod"><i></i>prod</div><div class="mid">5 个变量 · 1 个密钥</div>
+          <div class="val"><span class="pill ok"><i></i>基线</span></div><div class="chev">›</div></div>
+        <div class="row"><div class="nm">worker<em>app · 异步任务</em></div>
+          <div class="env prod"><i></i>prod</div><div class="mid">2 个变量 · 没有密钥</div>
+          <div class="val"><span class="pill ok"><i></i>基线</span></div><div class="chev">›</div></div>
+      </div>
+
+      <div class="hd"><b>dev</b><span>2 个组件和 prod 不一样 · 1 个缺变量</span></div>
+      <div class="card">
+        <div class="row"><div class="nm">app-gateway<em>app · 网关</em></div>
+          <div class="env dev"><i></i>dev</div><div class="mid">4 个变量 · 2 个值不同</div>
+          <div class="val"><span class="pill w"><i></i>不一致</span></div><div class="chev">›</div></div>
+        <div class="row"><div class="nm">MySQL<em>db · 数据库</em></div>
+          <div class="env dev"><i></i>dev</div><div class="mid">4 个变量 · 缺 MYSQL_DATABASE</div>
+          <div class="val"><span class="pill b"><i></i>缺 1</span></div><div class="chev">›</div></div>
+        <div class="row"><div class="nm">Redis<em>cache · 缓存</em></div>
+          <div class="env dev"><i></i>dev</div><div class="mid">6 个变量 · 多 1 个 · 2 个值不同</div>
+          <div class="val"><span class="pill w"><i></i>不一致</span></div><div class="chev">›</div></div>
+        <div class="row"><div class="nm">worker<em>app · 异步任务</em></div>
+          <div class="env dev"><i></i>dev</div><div class="mid">2 个变量 · 2 个值不同</div>
+          <div class="val"><span class="pill w"><i></i>不一致</span></div><div class="chev">›</div></div>
+      </div>
+
+      <div class="hd"><b>test</b><span>只有 Redis 一个</span></div>
+      <div class="card">
+        <div class="row"><div class="nm">Redis<em>cache · 缓存</em></div>
+          <div class="env test"><i></i>test</div><div class="mid">5 个变量 · 2 个值不同</div>
+          <div class="val"><span class="pill w"><i></i>不一致</span></div><div class="chev">›</div></div>
+      </div>
+
+    </div></div>
+  </div>
+</div>
+</body></html>
