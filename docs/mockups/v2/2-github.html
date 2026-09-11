@@ -98,3 +98,49 @@ h1{margin:0;font-size:19px;font-weight:600}
       <button class="chip"><b>类型</b> 全部 ▾</button>
       <button class="chip"><b>状态</b> 全部 ▾</button>
       <div class="sp"></div>
+      <span style="font-size:12px;color:#57606a">按组件名排序</span>
+    </div>
+
+    <div class="list">
+      <div class="hrow"><div class="c1">组件</div><div class="c2">环境</div><div class="c3">版本</div><div class="c4">状态</div><div class="c5">最近改动</div></div>
+
+      <div class="row"><div class="c1"><span class="ico ap">A</span><span class="nm">app-gateway</span></div>
+        <div class="c2"><span class="env prod"><i></i>prod</span></div><div class="c3">v1 · 4 变量</div>
+        <div class="c4 ok"><span class="dot"></span><span class="stx">和基线一致</span></div><div class="c5">—</div></div>
+
+      <div class="row"><div class="c1"><span class="ico ap">A</span><span class="nm">app-gateway</span></div>
+        <div class="c2"><span class="env dev"><i></i>dev</span></div><div class="c3">v1 · 4 变量</div>
+        <div class="c4 w"><span class="dot"></span><span class="stx">2 个值不同</span><span class="muted" style="font-size:12px">GATEWAY_MYSQL_URL、GATEWAY_REDIS_URL</span></div><div class="c5">昨天 18:20</div></div>
+
+      <div class="row"><div class="c1"><span class="ico db">D</span><span class="nm">MySQL</span></div>
+        <div class="c2"><span class="env prod"><i></i>prod</span></div><div class="c3">v1 · 5 变量</div>
+        <div class="c4 ok"><span class="dot"></span><span class="stx">和基线一致</span></div><div class="c5">—</div></div>
+
+      <div class="row"><div class="c1"><span class="ico db">D</span><span class="nm">MySQL</span></div>
+        <div class="c2"><span class="env dev"><i></i>dev</span></div><div class="c3">v1 · 4 变量</div>
+        <div class="c4 b"><span class="dot"></span><span class="stx">缺 MYSQL_DATABASE</span><span class="muted" style="font-size:12px">启动会拿不到库名</span></div><div class="c5">3 天前</div></div>
+
+      <div class="row"><div class="c1"><span class="ico ck">C</span><span class="nm">Redis</span></div>
+        <div class="c2"><span class="env prod"><i></i>prod</span></div><div class="c3">v1 · 5 变量</div>
+        <div class="c4 ok"><span class="dot"></span><span class="stx">和基线一致</span></div><div class="c5">—</div></div>
+
+      <div class="row"><div class="c1"><span class="ico ck">C</span><span class="nm">Redis</span></div>
+        <div class="c2"><span class="env dev"><i></i>dev</span></div><div class="c3">v1 · 6 变量</div>
+        <div class="c4 w"><span class="dot"></span><span class="stx">2 个值不同 · 多 1 个变量</span><span class="muted" style="font-size:12px">REDIS_TIMEOUT</span></div><div class="c5">2 小时前</div></div>
+
+      <div class="row"><div class="c1"><span class="ico ck">C</span><span class="nm">Redis</span></div>
+        <div class="c2"><span class="env test"><i></i>test</span></div><div class="c3">v1 · 5 变量</div>
+        <div class="c4 w"><span class="dot"></span><span class="stx">2 个值不同</span></div><div class="c5">2 小时前</div></div>
+
+      <div class="row"><div class="c1"><span class="ico ap">A</span><span class="nm">worker</span></div>
+        <div class="c2"><span class="env prod"><i></i>prod</span></div><div class="c3">v1 · 2 变量</div>
+        <div class="c4 ok"><span class="dot"></span><span class="stx">和基线一致</span></div><div class="c5">—</div></div>
+
+      <div class="row"><div class="c1"><span class="ico ap">A</span><span class="nm">worker</span></div>
+        <div class="c2"><span class="env dev"><i></i>dev</span></div><div class="c3">v1 · 2 变量</div>
+        <div class="c4 w"><span class="dot"></span><span class="stx">2 个值不同</span></div><div class="c5">昨天</div></div>
+    </div>
+    <div class="foot">点一行看它的变量明细，和基线并排对比。</div>
+  </div>
+</div>
+</body></html>
