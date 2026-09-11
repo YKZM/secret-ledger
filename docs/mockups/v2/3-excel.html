@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8"><title>3 · 网格风</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{font:11.5px/1.3 -apple-system,"Segoe UI",system-ui,"PingFang SC",sans-serif;background:#f3f3f3;color:#1f1f1f;
+  -webkit-font-smoothing:antialiased;overflow:hidden}
+.app{display:flex;flex-direction:column;height:100%}
+/* 标题栏 */
+.tbar{height:36px;flex:0 0 auto;background:#217346;color:#fff;display:flex;align-items:center;gap:10px;
+  padding:0 12px;font-size:12px}
+.tbar .lg{width:16px;height:16px;border-radius:3px;background:#fff;color:#217346;font:700 10px/16px serif;text-align:center}
+.tbar b{font-weight:600;font-size:12.5px}
+.tbar .r{margin-left:auto;display:flex;gap:6px;align-items:center;font-size:11.5px;opacity:.92}
+.tbar .ob{height:22px;padding:0 8px;border:1px solid rgba(255,255,255,.45);border-radius:3px;background:rgba(255,255,255,.12);color:#fff;font:inherit}
+/* 公式栏 */
+.fbar{height:28px;flex:0 0 auto;background:#fff;border-bottom:1px solid #d4d4d4;display:flex;align-items:center;gap:0}
+.fbar .cellref{width:76px;text-align:center;font-family:Consolas,monospace;font-size:11.5px;color:#333;border-right:1px solid #d4d4d4;height:100%;display:grid;place-items:center}
+.fbar .fx{width:34px;text-align:center;color:#777;font-style:italic;font-family:serif;border-right:1px solid #e0e0e0;height:100%;display:grid;place-items:center}
+.fbar .fxv{flex:1;padding:0 8px;font-family:Consolas,monospace;font-size:11.5px;color:#1f1f1f}
+/* 网格 */
+.gridwrap{flex:1;overflow:auto;background:#fff;position:relative}
+table{border-collapse:collapse;table-layout:fixed;width:100%;min-width:900px}
+th.colh,td.rh{background:#f8f8f8;color:#666;font-weight:400;font-size:10.5px;text-align:center;
+  border:1px solid #d4d4d4;position:sticky;z-index:2}
+th.colh{top:0;height:19px}
+td.rh{width:34px;left:0;z-index:1;font-family:Consolas,monospace}
+thead th.corner{position:sticky;top:0;left:0;z-index:3;background:#efefef;border:1px solid #d4d4d4;width:34px;height:19px}
+td{border:1px solid #e0e0e0;height:23px;padding:0 7px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  font-size:11.5px;background:#fff}
+td.n{text-align:right;font-family:Consolas,monospace;font-size:11px;color:#444}
+td.comp{font-weight:600;font-size:11.5px}
+tr:hover td{background:#f5f9f6}
+td.sel{outline:2px solid #217346;outline-offset:-2px;background:#f1f8f4}
+td.ok{background:#e6f4ea;color:#1e6b34}
+td.w{background:#fff6e0;color:#8a5b00}
+td.b{background:#fdeceb;color:#a12a1e;font-weight:600}
+td.dim{color:#9a9a9a}
+.badge{display:inline-block;padding:0 5px;border-radius:2px;font-size:10.5px;background:#ececec;color:#555;margin-left:4px}
+/* 底部 sheet */
+.sheets{height:28px;flex:0 0 auto;background:#f3f3f3;border-top:1px solid #cfcfcf;display:flex;align-items:flex-end;
+  gap:0;padding:0 8px;font-size:11.5px}
+.sheets b{background:#fff;border:1px solid #cfcfcf;border-bottom-color:#fff;padding:3px 14px;font-weight:600;color:#217346;border-radius:3px 3px 0 0}
+.sheets span{padding:3px 14px;color:#666;border:1px solid transparent}
+.stat{height:22px;flex:0 0 auto;background:#f3f3f3;border-top:1px solid #cfcfcf;display:flex;align-items:center;
+  gap:0;padding:0 8px;font-size:10.5px;color:#666}
+.stat s{display:block;width:1px;height:12px;background:#d4d4d4;margin:0 10px}
+.stat em{font-style:normal;color:#a12a1e;font-weight:600}
+</style></head><body>
+<div class="app">
+  <div class="tbar"><span class="lg">X</span><b>中间件台账</b><span style="opacity:.75">— 9 个实例</span>
+    <div class="r"><span>基线 prod</span><button class="ob">导入 .env</button><button class="ob">＋ 新组件</button></div></div>
+
+  <div class="fbar"><div class="cellref">C5</div><div class="fx">fx</div><div class="fxv">缺 MYSQL_DATABASE  ← 来自 dev 4 个变量，prod 有 5 个</div></div>
+
+  <div class="gridwrap">
+    <table>
+      <thead><tr><th class="corner"></th>
+        <th class="colh" style="width:190px">A</th><th class="colh" style="width:80px">B</th>
+        <th class="colh" style="width:72px">C</th><th class="colh" style="width:64px">D</th>
+        <th class="colh" style="width:64px">E</th><th class="colh" style="width:56px">F</th>
+        <th class="colh" style="width:330px">G</th><th class="colh" style="width:110px">H</th>
+        <th class="colh">I</th></tr></thead>
+      <tbody>
+        <tr><td class="rh">1</td><td class="comp">组件</td><td class="comp">环境</td><td class="comp">类型</td>
+          <td class="comp">版本</td><td class="comp">变量</td><td class="comp">密钥</td><td class="comp">状态</td>
+          <td class="comp">最近改动</td><td class="comp">备注</td></tr>
+
+        <tr><td class="rh">2</td><td class="comp">app-gateway</td><td>prod <span class="badge">基线</span></td><td>app</td><td>v1</td>
+          <td class="n">4/4</td><td class="n">1</td><td class="ok">一致</td><td class="dim">—</td><td class="dim"></td></tr>
+        <tr><td class="rh">3</td><td>app-gateway</td><td>dev</td><td>app</td><td>v1</td>
+          <td class="n">4/4</td><td class="n">1</td><td class="w">2 个值不同</td><td>昨天 18:20</td><td class="dim">GATEWAY_*_URL</td></tr>
+        <tr><td class="rh">4</td><td class="comp">MySQL</td><td>prod <span class="badge">基线</span></td><td>db</td><td>v1</td>
+          <td class="n">5/5</td><td class="n">1</td><td class="ok">一致</td><td class="dim">—</td><td class="dim"></td></tr>
+        <tr><td class="rh">5</td><td>MySQL</td><td>dev</td><td>db</td><td>v1</td>
+          <td class="n">4/5</td><td class="n">1</td><td class="b sel">缺 MYSQL_DATABASE</td><td>3 天前</td><td class="dim">启动会拿不到库名</td></tr>
+        <tr><td class="rh">6</td><td class="comp">Redis</td><td>prod <span class="badge">基线</span></td><td>cache</td><td>v1</td>
+          <td class="n">5/5</td><td class="n">1</td><td class="ok">一致</td><td class="dim">—</td><td class="dim"></td></tr>
+        <tr><td class="rh">7</td><td>Redis</td><td>dev</td><td>cache</td><td>v1</td>
+          <td class="n">6/5</td><td class="n">1</td><td class="w">2 个值不同 · 多 1 个</td><td>2 小时前</td><td class="dim">REDIS_TIMEOUT</td></tr>
+        <tr><td class="rh">8</td><td>Redis</td><td>test</td><td>cache</td><td>v1</td>
+          <td class="n">5/5</td><td class="n">1</td><td class="w">2 个值不同</td><td>2 小时前</td><td class="dim"></td></tr>
+        <tr><td class="rh">9</td><td class="comp">worker</td><td>prod <span class="badge">基线</span></td><td>app</td><td>v1</td>
+          <td class="n">2/2</td><td class="n">0</td><td class="ok">一致</td><td class="dim">—</td><td class="dim"></td></tr>
+        <tr><td class="rh">10</td><td>worker</td><td>dev</td><td>app</td><td>v1</td>
+          <td class="n">2/2</td><td class="n">0</td><td class="w">2 个值不同</td><td>昨天</td><td class="dim"></td></tr>
+        <tr><td class="rh">11</td><td class="dim" colspan="9"></td></tr>
+        <tr><td class="rh">12</td><td class="dim" colspan="9"></td></tr>
+        <tr><td class="rh">13</td><td class="dim" colspan="9"></td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="sheets"><b>实例</b><span>变量</span><span>密钥</span><span>落差</span><span>体检</span><span>历史</span></div>
+  <div class="stat">就绪<s></s>9 条记录<s></s>缺变量 <em>1</em><s></s>和基线不同 <em>4</em><s></s>求和 17 个变量 / 5 个密钥</div>
+</div>
+</body></html>
