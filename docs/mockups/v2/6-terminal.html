@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8"><title>6 · 终端风</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:#0b0e14;color:#c9d1d9;font:12.5px/1.65 ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace;
+  -webkit-font-smoothing:antialiased;overflow:hidden}
+.screen{height:100%;display:flex;flex-direction:column;padding:14px 20px 0}
+.bar{display:flex;align-items:center;gap:9px;color:#6e7681;white-space:nowrap;font-size:12px}
+.bar .w{color:#e6edf3}.bar .a{color:#58a6ff}.bar .d{color:#484f58}
+.bar .r{margin-left:auto}
+.rule{color:#21262d;white-space:nowrap;overflow:hidden;margin:6px 0 10px;font-size:12px;letter-spacing:0}
+.body{flex:1;overflow:auto;display:flex;gap:26px}
+.left{flex:1;min-width:0}
+.right{width:330px;flex:0 0 330px}
+/* summary */
+.sum{display:flex;gap:26px;padding:10px 12px;border:1px solid #21262d;border-radius:4px;background:#0f131a;margin-bottom:14px}
+.sum div{display:flex;flex-direction:column;gap:2px}
+.sum .n{font-size:22px;line-height:1.2;color:#e6edf3}
+.sum .l{font-size:11px;color:#6e7681}
+.sum .n.r{color:#ff7b72}.sum .n.y{color:#e3b341}.sum .n.g{color:#7ee787}
+/* table */
+table{border-collapse:collapse;width:100%;font-size:12.5px;table-layout:fixed}
+th{text-align:left;font-weight:400;color:#6e7681;font-size:11px;padding:0 10px 6px;border-bottom:1px solid #21262d;white-space:nowrap}
+td{padding:3px 10px;border-bottom:1px solid #161b22;white-space:nowrap;vertical-align:middle}
+tr:hover td{background:#0f131a}
+th:first-child,td:first-child{padding-left:0}
+.nm{color:#e6edf3}
+.dim{color:#6e7681}
+.env{color:#8b949e}
+.env b{font-weight:400;color:#c9d1d9}
+.p{font-size:11px;padding:0 6px;border-radius:3px;border:1px solid;line-height:1.5}
+.p.ok{color:#7ee787;border-color:#1b4721;background:#0d1f12}
+.p.df{color:#e3b341;border-color:#4d3a10;background:#1d1708}
+.p.ms{color:#ff7b72;border-color:#5c1d18;background:#200d0c}
+.bars{display:inline-flex;gap:2px;vertical-align:middle}
+.bars s{display:block;width:5px;height:9px;background:#21262d}
+.bars s.f{background:#3fb950}.bars s.m{background:#f85149}
+.why{color:#6e7681;font-size:11.5px}
+/* right panel */
+.box{border:1px solid #21262d;border-radius:4px;background:#0f131a;margin-bottom:14px}
+.box .h{padding:7px 12px;border-bottom:1px solid #21262d;color:#8b949e;font-size:11px;display:flex;gap:8px;align-items:center}
+.box .h .c{color:#ff7b72}
+.box .i{padding:9px 12px;border-bottom:1px solid #161b22}
+.box .i:last-child{border-bottom:0}
+.box .t{color:#c9d1d9;font-size:12px}
+.box .t .k{color:#ff7b72}
+.box .s{color:#6e7681;font-size:11px;margin-top:2px}
+.box .g{color:#58a6ff;font-size:11px;margin-top:3px}
+.foot{padding:8px 0 12px;color:#484f58;font-size:11.5px;display:flex;gap:18px;flex:0 0 auto;border-top:1px solid #161b22;margin-top:10px}
+.foot k{color:#c9d1d9}
+.cursor{display:inline-block;width:7px;height:14px;background:#c9d1d9;vertical-align:-2px;animation:bl 1.1s steps(1) infinite}
+@keyframes bl{50%{opacity:0}}
+</style></head><body>
+<div class="screen">
+  <div class="bar"><span class="w">mw</span><span class="d">·</span><span>v0.3.0</span><span class="d">·</span><span class="a">~/密码簿/components</span><span class="d">·</span><span>基线</span><span class="w">prod</span>
+    <span class="r" style="display:flex;gap:16px"><span>[<span class="a">i</span>] 导入</span><span>[<span class="a">n</span>] 新建</span><span>[<span class="a">/</span>] 搜索</span><span>[<span class="a">q</span>] 退出</span></span></div>
+  <div class="rule">──────────────────────────────────────────────────────────────────────────────────────────────────────────</div>
+
+  <div class="body">
+    <div class="left">
+      <div class="sum">
+        <div><span class="n">4</span><span class="l">组件</span></div>
+        <div><span class="n">9</span><span class="l">实例</span></div>
+        <div><span class="n r">1</span><span class="l">缺变量</span></div>
+        <div><span class="n y">4</span><span class="l">与基线不同</span></div>
+        <div><span class="n g">4</span><span class="l">完全同步</span></div>
+        <div style="margin-left:auto;align-self:center;color:#484f58;font-size:11px">3 个环境 · prod / dev / test</div>
+      </div>
+
+      <table>
+        <thead><tr><th style="width:150px">组件</th><th style="width:64px">环境</th><th style="width:44px">版本</th>
+          <th style="width:92px">变量</th><th style="width:44px">密钥</th><th style="width:62px">状态</th><th>说明</th></tr></thead>
+        <tbody>
+          <tr><td class="nm">app-gateway</td><td class="env"><b>prod</b></td><td class="dim">v1</td>
+            <td><span class="bars"><s class="f"></s><s class="f"></s><s class="f"></s><s class="f"></s></span> <span class="dim">4/4</span></td>
+            <td class="dim">1</td><td><span class="p ok">OK</span></td><td class="why">—</td></tr>
+          <tr><td class="nm">app-gateway</td><td class="env"><b>dev</b></td><td class="dim">v1</td>
+            <td><span class="bars"><s class="f"></s><s class="f"></s><s class="f"></s><s class="f"></s></span> <span class="dim">4/4</span></td>
+            <td class="dim">1</td><td><span class="p df">DIFF</span></td><td class="why">GATEWAY_MYSQL_URL · GATEWAY_REDIS_URL</td></tr>
+          <tr><td class="nm">MySQL</td><td class="env"><b>prod</b></td><td class="dim">v1</td>
+            <td><span class="bars"><s class="f"></s><s class="f"></s><s class="f"></s><s class="f"></s><s class="f"></s></span> <span class="dim">5/5</span></td>
+            <td class="dim">1</td><td><span class="p ok">OK</span></td><td class="why">—</td></tr>
+          <tr style="background:#0f131a"><td class="nm">MySQL</td><td class="env"><b>dev</b></td><td class="dim">v1</td>
+            <td><span class="bars"><s class="f"></s><s class="f"></s><s class="f"></s><s class="f"></s><s class="m"></s></span> <span class="dim">4/5</span></td>
+            <td class="dim">1</td><td><span class="p ms">MISS</span></td><td class="why"><span style="color:#ff7b72">缺 MYSQL_DATABASE</span></td></tr>
+          <tr><td class="nm">Redis</td><td class="env"><b>prod</b></td><td class="dim">v1</td>
+            <td><span class="bars"><s class="f"></s><s class="f"></s><s class="f"></s><s class="f"></s><s class="f"></s></span> <span class="dim">5/5</span></td>
+            <td class="dim">1</td><td><span class="p ok">OK</span></td><td class="why">—</td></tr>
+          <tr><td class="nm">Redis</td><td class="env"><b>dev</b></td><td class="dim">v1</td>
+            <td><span class="bars"><s class="f"></s><s class="f"></s><s class="f"></s><s class="f"></s><s class="f"></s></span> <span class="dim">6/5</span></td>
+            <td class="dim">1</td><td><span class="p df">DIFF</span></td><td class="why">+REDIS_TIMEOUT · 2 个值不同</td></tr>
+          <tr><td class="nm">Redis</td><td class="env"><b>test</b></td><td class="dim">v1</td>
+            <td><span class="bars"><s class="f"></s><s class="f"></s><s class="f"></s><s class="f"></s><s class="f"></s></span> <span class="dim">5/5</span></td>
+            <td class="dim">1</td><td><span class="p df">DIFF</span></td><td class="why">2 个值不同</td></tr>
+          <tr><td class="nm">worker</td><td class="env"><b>prod</b></td><td class="dim">v1</td>
+            <td><span class="bars"><s class="f"></s><s class="f"></s></span> <span class="dim">2/2</span></td>
+            <td class="dim">0</td><td><span class="p ok">OK</span></td><td class="why">—</td></tr>
+          <tr><td class="nm">worker</td><td class="env"><b>dev</b></td><td class="dim">v1</td>
+            <td><span class="bars"><s class="f"></s><s class="f"></s></span> <span class="dim">2/2</span></td>
