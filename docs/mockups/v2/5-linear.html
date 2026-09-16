@@ -98,3 +98,62 @@ body{font:13px/1.5 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang S
         <button class="ib">导入 .env</button>
         <button class="ib p">新组件</button>
       </div>
+    </div>
+
+    <div class="filters">
+      <button class="fc filled">状态 <span class="v">全部</span></button>
+      <button class="fc filled">环境 <span class="v">3</span></button>
+      <button class="fc filled">类型 <span class="v">3</span></button>
+      <button class="fc">＋ 筛选</button>
+      <div style="margin-left:auto;display:flex;align-items:center;gap:8px;font-size:12px;color:#9aa0ab">
+        <span>基线 <b style="color:#4a4f5c;font-weight:550">prod</b></span>
+      </div>
+    </div>
+
+    <div class="scroll">
+      <div class="ghead"><b>app-gateway</b><span>app · 网关</span><span class="sp"></span><span class="count">2 个环境 · 1 个和基线不同</span></div>
+      <div class="rows">
+        <div class="r"><span class="en prod"><i></i>prod</span><span class="meta">v1 · 4 变量</span>
+          <span class="bar"><s class="f"></s><s class="f"></s><s class="f"></s><s class="f"></s></span>
+          <span class="st ok"><i class="dt"></i>和基线一致</span><span class="time">—</span><span class="go">›</span></div>
+        <div class="r"><span class="en dev"><i></i>dev</span><span class="meta">v1 · 4 变量</span>
+          <span class="bar"><s class="f"></s><s class="f"></s><s class="f"></s><s class="f"></s></span>
+          <span class="st w"><i class="dt"></i>2 个值不同 <span class="why">GATEWAY_MYSQL_URL · GATEWAY_REDIS_URL</span></span><span class="time">昨天 18:20</span><span class="go">›</span></div>
+      </div>
+
+      <div class="ghead"><b>MySQL</b><span>db · 数据库</span><span class="sp"></span><span class="count">2 个环境 · 缺 1 个变量</span></div>
+      <div class="rows">
+        <div class="r"><span class="en prod"><i></i>prod</span><span class="meta">v1 · 5 变量</span>
+          <span class="bar"><s class="f"></s><s class="f"></s><s class="f"></s><s class="f"></s><s class="f"></s></span>
+          <span class="st ok"><i class="dt"></i>和基线一致</span><span class="time">—</span><span class="go">›</span></div>
+        <div class="r"><span class="en dev"><i></i>dev</span><span class="meta">v1 · 4 变量</span>
+          <span class="bar"><s class="f"></s><s class="f"></s><s class="f"></s><s class="f"></s><s class="m"></s></span>
+          <span class="st b"><i class="dt"></i>缺 MYSQL_DATABASE <span class="why">启动会拿不到库名</span></span><span class="time">3 天前</span><span class="go">›</span></div>
+      </div>
+
+      <div class="ghead"><b>Redis</b><span>cache · 缓存</span><span class="sp"></span><span class="count">3 个环境 · 2 个和基线不同</span></div>
+      <div class="rows">
+        <div class="r"><span class="en prod"><i></i>prod</span><span class="meta">v1 · 5 变量</span>
+          <span class="bar"><s class="f"></s><s class="f"></s><s class="f"></s><s class="f"></s><s class="f"></s></span>
+          <span class="st ok"><i class="dt"></i>和基线一致</span><span class="time">—</span><span class="go">›</span></div>
+        <div class="r"><span class="en dev"><i></i>dev</span><span class="meta">v1 · 6 变量</span>
+          <span class="bar"><s class="f"></s><s class="f"></s><s class="f"></s><s class="f"></s><s class="f"></s></span>
+          <span class="st w"><i class="dt"></i>2 个值不同 <span class="why">多 1 个变量 REDIS_TIMEOUT</span></span><span class="time">2 小时前</span><span class="go">›</span></div>
+        <div class="r"><span class="en test"><i></i>test</span><span class="meta">v1 · 5 变量</span>
+          <span class="bar"><s class="f"></s><s class="f"></s><s class="f"></s><s class="f"></s><s class="f"></s></span>
+          <span class="st w"><i class="dt"></i>2 个值不同</span><span class="time">2 小时前</span><span class="go">›</span></div>
+      </div>
+
+      <div class="ghead"><b>worker</b><span>app · 异步任务</span><span class="sp"></span><span class="count">2 个环境 · 1 个和基线不同</span></div>
+      <div class="rows">
+        <div class="r"><span class="en prod"><i></i>prod</span><span class="meta">v1 · 2 变量</span>
+          <span class="bar"><s class="f"></s><s class="f"></s></span>
+          <span class="st ok"><i class="dt"></i>和基线一致</span><span class="time">—</span><span class="go">›</span></div>
+        <div class="r"><span class="en dev"><i></i>dev</span><span class="meta">v1 · 2 变量</span>
+          <span class="bar"><s class="f"></s><s class="f"></s></span>
+          <span class="st w"><i class="dt"></i>2 个值不同</span><span class="time">昨天</span><span class="go">›</span></div>
+      </div>
+    </div>
+  </div>
+</div>
+</body></html>
