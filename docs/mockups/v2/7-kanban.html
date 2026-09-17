@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8"><title>7 · 环境看板</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{font:13px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC",sans-serif;background:#f4f5f7;color:#1a1d23;
+  -webkit-font-smoothing:antialiased;overflow:hidden}
+.app{display:flex;height:100%}
+/* 窄图标栏 */
+.rail{width:56px;flex:0 0 56px;background:#14161b;display:flex;flex-direction:column;align-items:center;
+  padding:10px 0;gap:6px}
+.rail .lg{width:30px;height:30px;border-radius:8px;background:#2b2f3a;color:#fff;display:grid;place-items:center;
+  font:600 11px/1 ui-monospace,monospace;margin-bottom:10px}
+.rail a{width:34px;height:34px;border-radius:8px;display:grid;place-items:center;color:#7d8391;text-decoration:none;font-size:13px}
+.rail a:hover{background:#22252d;color:#c9cdd6}
+.rail a.on{background:#2b2f3a;color:#fff}
+.rail a .b{position:absolute;margin:-16px 0 0 16px;width:7px;height:7px;border-radius:50%;background:#e5484d}
+.main{flex:1;min-width:0;display:flex;flex-direction:column;overflow:hidden}
+.head{padding:20px 26px 0;display:flex;align-items:flex-start;gap:14px;flex:0 0 auto}
+.head h1{margin:0;font-size:20px;font-weight:650;letter-spacing:-.02em}
+.head p{margin:3px 0 0;font-size:12.5px;color:#7d8391}
+.head .r{margin-left:auto;display:flex;gap:8px;align-items:center}
+.btn{height:30px;padding:0 12px;border-radius:7px;border:1px solid #dcdfe4;background:#fff;font:inherit;font-size:12.5px;
+  color:#33373f;box-shadow:0 1px 1px rgba(16,24,40,.03)}
+.btn.p{background:#1a1d23;border-color:#1a1d23;color:#fff;font-weight:500}
+/* 看板 */
+.board{flex:1;display:flex;gap:16px;padding:18px 26px 24px;overflow:auto;align-items:flex-start}
+.col{flex:1;min-width:280px;display:flex;flex-direction:column;gap:8px}
+.ch{display:flex;align-items:center;gap:8px;padding:0 2px 8px;border-bottom:1px solid #e3e5e9}
+.ch .e{display:flex;align-items:center;gap:7px;font-size:12px;font-weight:600;letter-spacing:.04em;color:#4a4f5a}
+.ch .e i{width:8px;height:8px;border-radius:50%}
+.ch .e.prod i{background:#e5484d}.ch .e.dev i{background:#2f9e44}.ch .e.test i{background:#d49500}
+.ch .c{font-size:11px;color:#8a8f9a;background:#e9ebef;border-radius:10px;padding:1px 7px;font-variant-numeric:tabular-nums}
+.ch .s{margin-left:auto;font-size:11px;color:#8a8f9a}
+.card{background:#fff;border:1px solid #e3e6ea;border-radius:9px;padding:11px 12px;
+  box-shadow:0 1px 2px rgba(16,24,40,.04)}
+.card:hover{border-color:#cfd4db;box-shadow:0 2px 6px rgba(16,24,40,.07)}
+.card .t{display:flex;align-items:center;gap:7px}
+.card .t b{font-size:13px;font-weight:600}
+.card .t .ty{font-size:10.5px;color:#7d8391;border:1px solid #e6e8ec;border-radius:4px;padding:0 4px;line-height:15px}
+.card .t .go{margin-left:auto;color:#c3c8d0;font-size:14px}
+.card .m{font-size:11.5px;color:#8a8f9a;margin-top:5px;display:flex;align-items:center;gap:8px}
+.card .m .bars{display:inline-flex;gap:2px}
+.card .m .bars s{display:block;width:8px;height:3px;border-radius:1px;background:#e6e8ec}
+.card .m .bars s.f{background:#aeb4bf}.card .m .bars s.m{background:#e5484d}
+.st{display:inline-flex;align-items:center;gap:5px;margin-top:9px;font-size:11.5px;font-weight:500;
+  padding:2px 7px;border-radius:5px}
+.st i{width:6px;height:6px;border-radius:50%}
+.st.ok{background:#eaf6ec;color:#1f7a37}.st.ok i{background:#2f9e44}
+.st.w{background:#fdf3e2;color:#8a5b00}.st.w i{background:#d49500}
+.st.b{background:#fdecea;color:#a52a1f}.st.b i{background:#e5484d}
+.st.n{background:#f2f3f5;color:#8a8f9a}.st.n i{background:#c3c8d0}
+.card.ghost{background:#fafbfc;border-style:dashed;box-shadow:none}
+.card.ghost .t{color:#b2b7c0;font-weight:500;font-size:12.5px}
+.foot{flex:0 0 auto;padding:0 26px 18px;font-size:11.5px;color:#8a8f9a}
+</style></head><body>
+<div class="app">
+  <div class="rail">
+    <div class="lg">mw</div>
+    <a class="on" href="#" title="看板">▦</a>
+    <a href="#" title="覆盖">▩<span class="b"></span></a>
+    <a href="#" title="体检">✚</a>
+    <a href="#" title="密钥">⚿</a>
+    <a href="#" title="落差">⇹</a>
+    <a href="#" title="设置" style="margin-top:auto">⚙</a>
+  </div>
+
+  <div class="main">
+    <div class="head">
+      <div><h1>环境看板</h1><p>同一列是同一个环境 · 每张卡是一个组件在那个环境里的状态</p></div>
+      <div class="r"><button class="btn">导入 .env</button><button class="btn p">＋ 新组件</button></div>
+    </div>
+
+    <div class="board">
+      <div class="col">
+        <div class="ch"><span class="e prod"><i></i>PROD</span><span class="c">4</span><span class="s">基线 · 全部一致</span></div>
+
+        <div class="card"><div class="t"><b>app-gateway</b><span class="ty">app</span><span class="go">›</span></div>
+          <div class="m"><span>4 个变量</span><span class="bars"><s class="f"></s><s class="f"></s><s class="f"></s><s class="f"></s></span><span>1 个密钥</span></div>
+          <div class="st ok"><i></i>基线</div></div>
+
+        <div class="card"><div class="t"><b>MySQL</b><span class="ty">db</span><span class="go">›</span></div>
+          <div class="m"><span>5 个变量</span><span class="bars"><s class="f"></s><s class="f"></s><s class="f"></s><s class="f"></s><s class="f"></s></span><span>1 个密钥</span></div>
+          <div class="st ok"><i></i>基线</div></div>
+
+        <div class="card"><div class="t"><b>Redis</b><span class="ty">cache</span><span class="go">›</span></div>
+          <div class="m"><span>5 个变量</span><span class="bars"><s class="f"></s><s class="f"></s><s class="f"></s><s class="f"></s><s class="f"></s></span><span>1 个密钥</span></div>
+          <div class="st ok"><i></i>基线</div></div>
+
+        <div class="card"><div class="t"><b>worker</b><span class="ty">app</span><span class="go">›</span></div>
+          <div class="m"><span>2 个变量</span><span class="bars"><s class="f"></s><s class="f"></s></span><span>没有密钥</span></div>
+          <div class="st ok"><i></i>基线</div></div>
+      </div>
+
+      <div class="col">
+        <div class="ch"><span class="e dev"><i></i>DEV</span><span class="c">4</span><span class="s">1 处缺 · 3 处不同</span></div>
+
+        <div class="card"><div class="t"><b>app-gateway</b><span class="ty">app</span><span class="go">›</span></div>
+          <div class="m"><span>4 个变量</span><span class="bars"><s class="f"></s><s class="f"></s><s class="f"></s><s class="f"></s></span><span>1 个密钥</span></div>
+          <div class="st w"><i></i>2 个值不同</div>
