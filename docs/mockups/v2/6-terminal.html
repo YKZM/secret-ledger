@@ -98,3 +98,30 @@ th:first-child,td:first-child{padding-left:0}
             <td class="dim">0</td><td><span class="p ok">OK</span></td><td class="why">—</td></tr>
           <tr><td class="nm">worker</td><td class="env"><b>dev</b></td><td class="dim">v1</td>
             <td><span class="bars"><s class="f"></s><s class="f"></s></span> <span class="dim">2/2</span></td>
+            <td class="dim">0</td><td><span class="p df">DIFF</span></td><td class="why">2 个值不同</td></tr>
+        </tbody>
+      </table>
+
+      <div style="margin-top:14px;color:#6e7681;font-size:11.5px">› <span class="cursor"></span></div>
+    </div>
+
+    <div class="right">
+      <div class="box">
+        <div class="h">待处理 <span class="c">3</span><span style="margin-left:auto">按严重度</span></div>
+        <div class="i"><div class="t"><span class="k">!</span> MySQL / dev 缺 MYSQL_DATABASE</div><div class="s">prod 有 · dev 没有 · 启动拿不到库名</div><div class="g">:fill MySQL dev MYSQL_DATABASE</div></div>
+        <div class="i"><div class="t"><span class="k">~</span> Redis 密码 3 个环境共用</div><div class="s">dev · prod · test</div><div class="g">:rotate redis-password</div></div>
+        <div class="i"><div class="t"><span class="k">~</span> worker / dev 2 个值不同</div><div class="s">WORKER_CONCURRENCY · WORKER_QUEUE_URL</div><div class="g">:diff worker dev</div></div>
+      </div>
+
+      <div class="box">
+        <div class="h">命令</div>
+        <div class="i" style="color:#8b949e"><span style="color:#7ee787">$</span> mw get Redis/dev REDIS_PASSWORD<div class="s" style="color:#6e7681">••••••••  ← 已复制到剪贴板</div></div>
+        <div class="i" style="color:#8b949e"><span style="color:#7ee787">$</span> mw diff MySQL/dev <span class="dim">--baseline prod</span></div>
+        <div class="i" style="color:#8b949e"><span style="color:#7ee787">$</span> mw push app-gateway/dev <span class="dim">--to prod</span></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="foot"><span><k>↑↓</k> 选择</span><span><k>⏎</k> 展开</span><span><k>d</k> 看差异</span><span><k>p</k> 推到别的环境</span><span><k>e</k> 编辑</span><span style="margin-left:auto">9 个实例 · 最后体检 2 小时前</span></div>
+</div>
+</body></html>
