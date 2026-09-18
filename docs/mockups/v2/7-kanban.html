@@ -98,3 +98,34 @@ body{font:13px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC",sa
         <div class="card"><div class="t"><b>app-gateway</b><span class="ty">app</span><span class="go">›</span></div>
           <div class="m"><span>4 个变量</span><span class="bars"><s class="f"></s><s class="f"></s><s class="f"></s><s class="f"></s></span><span>1 个密钥</span></div>
           <div class="st w"><i></i>2 个值不同</div>
+          <div class="m" style="margin-top:6px;font-family:ui-monospace,monospace;font-size:11px">GATEWAY_*_URL</div></div>
+
+        <div class="card"><div class="t"><b>MySQL</b><span class="ty">db</span><span class="go">›</span></div>
+          <div class="m"><span>4 个变量</span><span class="bars"><s class="f"></s><s class="f"></s><s class="f"></s><s class="m"></s></span><span>1 个密钥</span></div>
+          <div class="st b"><i></i>缺 MYSQL_DATABASE</div></div>
+
+        <div class="card"><div class="t"><b>Redis</b><span class="ty">cache</span><span class="go">›</span></div>
+          <div class="m"><span>6 个变量</span><span class="bars"><s class="f"></s><s class="f"></s><s class="f"></s><s class="f"></s><s class="f"></s></span><span>1 个密钥</span></div>
+          <div class="st w"><i></i>2 个值不同 · 多 1 个</div></div>
+
+        <div class="card"><div class="t"><b>worker</b><span class="ty">app</span><span class="go">›</span></div>
+          <div class="m"><span>2 个变量</span><span class="bars"><s class="f"></s><s class="f"></s></span><span>没有密钥</span></div>
+          <div class="st w"><i></i>2 个值不同</div></div>
+      </div>
+
+      <div class="col">
+        <div class="ch"><span class="e test"><i></i>TEST</span><span class="c">1</span><span class="s">1 处不同</span></div>
+
+        <div class="card"><div class="t"><b>Redis</b><span class="ty">cache</span><span class="go">›</span></div>
+          <div class="m"><span>5 个变量</span><span class="bars"><s class="f"></s><s class="f"></s><s class="f"></s><s class="f"></s><s class="f"></s></span><span>1 个密钥</span></div>
+          <div class="st w"><i></i>2 个值不同</div></div>
+
+        <div class="card ghost"><div class="t">＋ 给某个组件加 test</div>
+          <div class="m">现在只有 Redis 有这个环境</div></div>
+      </div>
+    </div>
+
+    <div class="foot">点卡片看变量明细 · 拖动卡片可以换环境（还没做）</div>
+  </div>
+</div>
+</body></html>
