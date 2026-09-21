@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8"><title>8 · 文件树 + 编辑器</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{font:12.5px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC",sans-serif;background:#fff;color:#24292f;
+  -webkit-font-smoothing:antialiased;overflow:hidden}
+.app{display:flex;height:100%}
+/* 标题栏 */
+.titlebar{display:none}
+/* 左侧树 */
+.tree{width:262px;flex:0 0 262px;background:#f7f8fa;border-right:1px solid #e4e7ec;display:flex;flex-direction:column}
+.tw{display:flex;align-items:center;gap:6px;padding:9px 10px;border-bottom:1px solid #e9ecf0}
+.tw .lg{width:18px;height:18px;border-radius:4px;background:#24292f;color:#fff;display:grid;place-items:center;
+  font:600 9px/1 ui-monospace,monospace}
+.tw b{font-size:12.5px;font-weight:600}
+.tw .dots{margin-left:auto;color:#b0b6c0;letter-spacing:1px}
+.treebody{flex:1;overflow:auto;padding:8px 6px;font-size:12.5px}
+.tnode{display:flex;align-items:center;gap:5px;height:25px;padding:0 6px;border-radius:5px;cursor:default;color:#3d434e}
+.tnode:hover{background:#eceef2}
+.tnode .tw2{width:10px;color:#a3a9b4;font-size:9px;flex:0 0 10px;text-align:center}
+.tnode .fi{width:13px;height:13px;border-radius:3px;flex:0 0 13px;display:grid;place-items:center;font-size:8px;
+  font-family:ui-monospace,monospace;color:#57606a;background:#e8eaee}
+.tnode.dir .fi{background:none;color:#8b919c}
+.tnode.root{font-weight:600;color:#1a1d23}
+.tnode .n{margin-left:auto;font-size:10.5px;color:#a3a9b4;font-variant-numeric:tabular-nums}
+.tnode .bad{width:6px;height:6px;border-radius:50%;background:#e5484d;margin-left:4px}
+.tnode.sel{background:#e7edfb;color:#1a4bbd}
+.tnode.sel .fi{background:#d6e2fb;color:#1a4bbd}
+.tnode.lvl1{padding-left:18px}.tnode.lvl2{padding-left:32px}
+.tsep{height:1px;background:#e9ecf0;margin:8px 6px}
+.treefoot{border-top:1px solid #e9ecf0;padding:7px 12px;font-size:11px;color:#8b919c;display:flex;gap:10px}
+/* 右侧编辑器 */
+.editor{flex:1;min-width:0;display:flex;flex-direction:column}
+.tabs{height:36px;flex:0 0 auto;display:flex;align-items:stretch;border-bottom:1px solid #e4e7ec;background:#f7f8fa}
+.tab{display:flex;align-items:center;gap:7px;padding:0 12px;font-size:12px;color:#57606a;border-right:1px solid #e4e7ec}
+.tab.on{background:#fff;color:#24292f;border-top:2px solid #2563eb;margin-top:-1px;font-weight:500}
+.tab .fi{width:12px;height:12px;border-radius:3px;background:#e8eaee;display:grid;place-items:center;font-size:7px}
+.crumb2{height:30px;flex:0 0 auto;display:flex;align-items:center;gap:6px;padding:0 14px;font-size:11.5px;color:#8b919c;
+  border-bottom:1px solid #f0f2f5;font-family:ui-monospace,monospace}
+.crumb2 b{color:#57606a;font-weight:500}
+.crumb2 .r{margin-left:auto;display:flex;gap:6px;align-items:center;font-family:inherit}
+.pill{font-size:10.5px;padding:1px 6px;border-radius:4px;background:#fdf3e2;color:#8a5b00;font-family:-apple-system,sans-serif}
+.pill.r{background:#fdecea;color:#a52a1f}
+/* code */
+.code{flex:1;overflow:auto;font:12.5px/22px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;padding:12px 0 24px}
+.ln{display:flex;align-items:center;min-height:22px;padding-right:16px}
+.ln:hover{background:#fafbfc}
+.ln .no{width:46px;flex:0 0 46px;text-align:right;padding-right:14px;color:#c3c8d0;font-size:11.5px;user-select:none}
+.ln .tx{white-space:pre;color:#24292f}
+.ln .tx .k{color:#cf222e}
+.ln .tx .v{color:#0a3069}
+.ln .tx .c{color:#6e7781;font-style:italic}
+.ln .tx .s{color:#116329}
+.ln.amber{background:#fffbeb;box-shadow:inset 2px 0 0 #d49500}
+.ln.red{background:#fff5f4;box-shadow:inset 2px 0 0 #e5484d}
+.ln .gutter{margin-left:auto;font-size:10.5px;color:#a3a9b4;font-family:-apple-system,sans-serif;padding-left:16px;white-space:nowrap}
+.ln.amber .gutter{color:#a06a00}
+.ln.red .gutter{color:#c0342f}
+/* 差异提示条 */
+.diffbar{flex:0 0 auto;border-top:1px solid #e4e7ec;background:#fbfcfd;padding:9px 14px;display:flex;align-items:center;gap:14px;font-size:11.5px;color:#57606a}
+.diffbar b{font-weight:600;color:#24292f}
+.diffbar .x{display:flex;align-items:center;gap:6px}
+.diffbar .x s{width:6px;height:6px;border-radius:50%;display:block}
+.diffbar .r{margin-left:auto;display:flex;gap:8px}
+.btnx{height:26px;padding:0 10px;border:1px solid #d8dce3;border-radius:6px;background:#fff;font:inherit;font-size:11.5px;color:#3d434e}
+.btnx.p{background:#2563eb;border-color:#2563eb;color:#fff;font-weight:500}
+/* 状态栏 */
+.status{height:24px;flex:0 0 auto;background:#f7f8fa;border-top:1px solid #e4e7ec;display:flex;align-items:center;
+  gap:14px;padding:0 12px;font-size:11px;color:#8b919c}
+.status .ok{color:#1f7a37}
+</style></head><body>
+<div class="app">
+  <aside class="tree">
+    <div class="tw"><span class="lg">mw</span><b>components</b><span class="dots">•••</span></div>
+    <div class="treebody">
+      <div class="tnode root"><span class="tw2"></span><span class="fi">▾</span>app-gateway<span class="n">4 变量</span></div>
+      <div class="tnode lvl1"><span class="tw2"></span><span class="fi">.env</span>prod<span class="n">基线</span></div>
+      <div class="tnode lvl1 sel"><span class="tw2"></span><span class="fi">.env</span>dev<span class="bad"></span></div>
+      <div class="tnode lvl1"><span class="tw2"></span><span class="fi">🔑</span>secret<span class="n">1</span></div>
+      <div class="tnode lvl1"><span class="tw2"></span><span class="fi">{} </span>meta.yaml</div>
+
+      <div class="tnode root" style="margin-top:2px"><span class="tw2"></span><span class="fi">▸</span>MySQL<span class="n">5 变量</span><span class="bad"></span></div>
+      <div class="tnode root" style="margin-top:2px"><span class="tw2"></span><span class="fi">▸</span>Redis<span class="n">6 变量</span></div>
+      <div class="tnode root" style="margin-top:2px"><span class="tw2"></span><span class="fi">▸</span>worker<span class="n">2 变量</span></div>
+
+      <div class="tsep"></div>
+      <div class="tnode"><span class="tw2"></span><span class="fi" style="background:#e7edfb;color:#1a4bbd">⌕</span>搜索变量…</div>
+      <div class="tnode"><span class="tw2"></span><span class="fi">⇄</span>全部落差<span class="n">4</span></div>
+      <div class="tnode"><span class="tw2"></span><span class="fi">✚</span>体检<span class="n">4</span></div>
+    </div>
+    <div class="treefoot"><span>9 个实例</span><span>·</span><span>基线 prod</span></div>
+  </aside>
+
+  <div class="editor">
+    <div class="tabs">
+      <div class="tab on"><span class="fi">.env</span>app-gateway/dev</div>
+      <div class="tab"><span class="fi">.env</span>MySQL/dev</div>
+      <div class="tab"><span class="fi">.env</span>Redis/dev</div>
+    </div>
