@@ -98,3 +98,31 @@ body{font:12.5px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC",s
       <div class="tab"><span class="fi">.env</span>MySQL/dev</div>
       <div class="tab"><span class="fi">.env</span>Redis/dev</div>
     </div>
+
+    <div class="crumb2">components <span>/</span> <b>app-gateway</b> <span>/</span> <b>dev.env</b>
+      <div class="r"><span class="pill">2 个值和 prod 不同</span><span class="pill" style="background:#eaf6ec;color:#1f7a37">4 个变量</span></div></div>
+
+    <div class="code">
+      <div class="ln"><span class="no">1</span><span class="tx"><span class="c"># app-gateway · dev</span></span></div>
+      <div class="ln"><span class="no">2</span><span class="tx"><span class="c"># 基线：prod（4 个变量）</span></span></div>
+      <div class="ln"><span class="no">3</span><span class="tx"></span></div>
+      <div class="ln"><span class="no">4</span><span class="tx"><span class="k">GATEWAY_PORT</span>=<span class="v">8080</span></span></div>
+      <div class="ln"><span class="no">5</span><span class="tx"><span class="k">GATEWAY_LOG_LEVEL</span>=<span class="v">info</span></span></div>
+      <div class="ln amber"><span class="no">6</span><span class="tx"><span class="k">GATEWAY_MYSQL_URL</span>=<span class="v">mysql://root@dev-db:3306/app</span></span><span class="gutter">prod: mysql://root@prod-db:3306/app</span></div>
+      <div class="ln amber"><span class="no">7</span><span class="tx"><span class="k">GATEWAY_REDIS_URL</span>=<span class="v">redis://dev-redis:6379/0</span></span><span class="gutter">prod: redis://prod-redis:6379/0</span></div>
+      <div class="ln"><span class="no">8</span><span class="tx"></span></div>
+      <div class="ln"><span class="no">9</span><span class="tx"><span class="c"># 密钥不在这个文件里，单独存</span></span></div>
+      <div class="ln"><span class="no">10</span><span class="tx"><span class="k">GATEWAY_TOKEN</span>=<span class="s">••••••••</span>  <span class="c"># 引用 secret/GATEWAY_TOKEN</span></span></div>
+    </div>
+
+    <div class="diffbar">
+      <span>和 <b>prod</b> 比：</span>
+      <span class="x"><s style="background:#d49500"></s>2 个值不同</span>
+      <span class="x"><s style="background:#2f9e44"></s>2 个一致</span>
+      <div class="r"><button class="btnx">看完整差异</button><button class="btnx p">把 dev 推到 prod</button></div>
+    </div>
+
+    <div class="status"><span>app-gateway/dev</span><span class="ok">✓ 已保存</span><span>4 个变量 · 1 个密钥</span><span style="margin-left:auto">昨天 18:20 改过 · UTF-8</span></div>
+  </div>
+</div>
+</body></html>
