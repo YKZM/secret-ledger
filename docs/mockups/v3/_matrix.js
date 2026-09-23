@@ -98,3 +98,78 @@
     return '<div class="chg"><span class="ic ' + c.tone + '">' + IC[c.icon] + '</span>' +
       '<span class="cline"><span class="t"><b>' + c.name + '</b> ' + c.what + '</span><span class="s">' + c.vars + '</span></span>' +
       '<span class="time">' + c.when + '</span></div>';
+  }).join('');
+
+  var html =
+    '<header class="topbar">' +
+      '<div class="brand"><span class="logo">' + IC.layers + '</span><span class="brandname">中间件</span><span class="path">~/.mw/demo</span></div>' +
+      '<nav class="nav">' +
+        '<a class="tab active" href="#">' + IC['layout-grid'] + '<span>矩阵</span></a>' +
+        '<a class="tab" href="#">' + IC.server + '<span>实例</span></a>' +
+        '<a class="tab" href="#">' + IC['heart-pulse'] + '<span>体检</span><span class="badge">4</span></a>' +
+        '<a class="tab" href="#">' + IC['key-round'] + '<span>凭据</span></a>' +
+        '<a class="tab" href="#">' + IC['git-compare'] + '<span>落差</span></a>' +
+        '<a class="tab" href="#">' + IC['columns-2'] + '<span>对比</span></a>' +
+      '</nav>' +
+      '<div class="actions">' +
+        '<button class="btn search">' + IC.search + '<span>搜索</span><kbd>⌘K</kbd></button>' +
+        THEME_BTN +
+        '<button class="btn">' + IC.upload + '<span>导入 .env</span></button>' +
+        '<button class="btn primary">' + IC.plus + '<span>新组件</span></button>' +
+      '</div>' +
+    '</header>' +
+    '<main class="page">' +
+      '<div class="page-head">' +
+        '<div><h1>矩阵</h1><p>一行一个组件，一列一个环境。空格就是没配。</p></div>' +
+        '<div class="legend">' +
+          '<span><i class="d-ok"></i>一致</span>' +
+          '<span><i class="d-diff"></i>值不同</span>' +
+          '<span><i class="d-miss"></i>缺变量</span>' +
+          '<span class="sep"></span>' +
+          '<span><i class="d-none"></i>未配置</span>' +
+        '</div>' +
+      '</div>' +
+      '<div class="toolbar">' +
+        '<button class="fchip">环境<span>3</span></button>' +
+        '<button class="fchip">类型<span>3</span></button>' +
+        '<button class="fchip">只看有问题<span>5</span></button>' +
+        '<span class="tb-right">9 个实例 · 按组件排</span>' +
+      '</div>' +
+      '<div class="panel"><table class="matrix">' + head + '<tbody>' + rows +
+        '<tr class="addrow"><td colspan="5"><button class="addbtn">' + IC.plus + '加一个组件</button></td></tr>' +
+      '</tbody></table></div>' +
+      '<div class="lower">' +
+        '<section class="card">' +
+          '<div class="card-head"><h2>最近改动</h2><span class="sub">谁动了哪个变量</span>' +
+            '<button class="link">' + IC.history + '时间机器</button></div>' + changes +
+        '</section>' +
+        '<section class="card base">' +
+          '<div class="card-head"><h2>基线</h2><span class="sub">2 小时前记的</span><span class="base-env">prod</span></div>' +
+          '<div class="base-body">' +
+            '<p>所有「值不同」都是跟 prod 比。想冻结当前状态先记一笔。</p>' +
+            '<div class="rows">' +
+              '<div class="row"><span>会记下的</span><span>4 组件 · 9 实例</span></div>' +
+              '<div class="row"><span>变量总数</span><span>23 个</span></div>' +
+              '<div class="row"><span>上次记录</span><span class="muted">从未</span></div>' +
+            '</div>' +
+            '<div class="acts"><button class="btn primary">记下此刻</button><button class="btn">换基线</button></div>' +
+          '</div>' +
+        '</section>' +
+      '</div>' +
+      '<div class="foot">' +
+        '<span>4 个组件 · 9 个实例 · 23 个变量</span><span class="foot-sep"></span><span>最后同步 2 小时前</span>' +
+        '<span class="foot-acts"><button class="btn">导出 JSON</button><button class="btn">导出 .env</button></span>' +
+      '</div>' +
+    '</main>';
+
+  document.getElementById('app').innerHTML = html;
+
+  var toggle = document.getElementById('themeToggle');
+  if (toggle) {
+    toggle.addEventListener('click', function () {
+      var next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+      document.documentElement.setAttribute('data-theme', next);
+      toggle.innerHTML = next === 'dark' ? IC.sun : IC.moon;
+    });
+  }
+})();
