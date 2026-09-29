@@ -98,3 +98,103 @@
   .meta{display:flex;align-items:center;gap:6px}
   .ver{font-size:11px;color:var(--fg4);line-height:1}
   .count{margin-left:auto;font-size:11px;color:var(--fg4);font-variant-numeric:tabular-nums;line-height:1}
+  .status{display:flex;align-items:center;gap:6px;margin-top:5px;font-size:12px;line-height:1.3;white-space:nowrap}
+  .dot{width:5px;height:5px;border-radius:99px;flex:0 0 5px;background:var(--fg4)}
+  .hint{margin-top:2px;font-size:10.5px;color:#c2c4c9;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .state-ok .dot{background:var(--green)}
+  .state-ok .status{color:#33684a}
+  .state-diff .dot{background:var(--amber)}
+  .state-diff .status{color:#8a5c15}
+  .state-miss .dot{background:var(--red)}
+  .state-miss .status{color:#b3272b}
+  .state-miss .count{color:#cf4a4e}
+  .envcell.empty{display:flex;align-items:center;height:58px}
+  .none-label{font-size:11.5px;color:#c9cbcf}
+
+  /* 覆盖列：2px 细条 */
+  .cover{font-size:11.5px;color:var(--fg2);font-variant-numeric:tabular-nums}
+  .cover.bad{color:#b3272b}
+  .cover.warn{color:#8a5c15}
+  .bars{display:flex;gap:2px;width:64px;margin-top:6px}
+  .bars i{height:2px;flex:1;border-radius:2px;background:#ececee}
+  .bars i.ok{background:var(--green)}
+  .bars i.diff{background:var(--amber)}
+  .bars i.miss{background:var(--red)}
+
+  .addrow td{background:#fcfcfc;height:34px}
+  .addbtn{width:100%;height:34px;border:0;background:none;display:flex;align-items:center;justify-content:center;gap:6px;font-size:11.5px;color:var(--fg3);cursor:pointer}
+  .addbtn:hover{color:var(--fg)}
+
+  /* ---- 底部 ---- */
+  .lower{display:grid;grid-template-columns:1.55fr 1fr;gap:11px;margin-top:11px}
+  .card{border:1px solid var(--line);border-radius:7px;background:#fff;overflow:hidden}
+  .card-head{display:flex;align-items:center;gap:8px;height:36px;padding:0 12px;border-bottom:1px solid var(--line2)}
+  .card-head h2{margin:0;font-size:12.5px;font-weight:600}
+  .card-head .sub{font-size:11.5px;color:var(--fg4)}
+  .link{margin-left:auto;border:0;background:none;padding:0;display:inline-flex;align-items:center;gap:4px;font-size:11.5px;color:var(--fg2);cursor:pointer}
+  .link:hover{color:var(--fg)}
+  .chg{display:flex;align-items:center;gap:9px;padding:8px 12px;border-bottom:1px solid var(--line2)}
+  .chg:last-child{border-bottom:none}
+  .chg .ic{width:15px;height:15px;display:grid;place-items:center;flex:0 0 15px;color:var(--fg3)}
+  .chg .ic svg{width:13px;height:13px}
+  .chg .ic.warn{color:var(--amber)}
+  .chg .ic.ok{color:var(--green)}
+  .chg .ic.bad{color:var(--red)}
+  .chg .ic.mute{color:var(--fg4)}
+  .chg .cline{display:flex;flex-direction:column;min-width:0}
+  .chg .t{font-size:12.5px;line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .chg .t b{font-weight:500}
+  .chg .s{font-size:10.5px;color:var(--fg4);line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .chg .time{margin-left:auto;font-size:11px;color:var(--fg4);white-space:nowrap}
+  .base-env{margin-left:auto;font-size:11.5px;color:var(--fg2);display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
+  .base-env:before{content:"";width:5px;height:5px;border-radius:99px;background:#4b4e55}
+  .base-body{padding:11px 12px 12px}
+  .base p{margin:0;font-size:12px;line-height:1.6;color:var(--fg2)}
+  .rows{margin-top:9px;border:1px solid var(--line2);border-radius:6px;overflow:hidden}
+  .rows .row{display:flex;align-items:center;height:29px;padding:0 9px;font-size:11.5px;border-bottom:1px solid var(--line2)}
+  .rows .row:last-child{border-bottom:none}
+  .rows .row span:first-child{color:var(--fg2)}
+  .rows .row span:last-child{margin-left:auto;font-variant-numeric:tabular-nums}
+  .rows .muted{color:var(--fg4)}
+  .acts{display:flex;gap:6px;margin-top:10px}
+  .acts .btn{flex:1;justify-content:center}
+
+  .foot{display:flex;align-items:center;gap:8px;margin-top:13px;padding:0 2px;font-size:11.5px;color:var(--fg4)}
+  .foot-sep{width:1px;height:10px;background:var(--line)}
+  .foot-acts{margin-left:auto;display:flex;gap:6px}
+  .foot-acts .btn{height:26px;font-size:11.5px;color:var(--fg2)}
+
+  /* ================= 深色 ================= */
+  html[data-theme="dark"]{
+    --fg:#e8e8ea; --fg2:#a0a3a8; --fg3:#75787d; --fg4:#5d6065;
+    --line:#2c2e33; --line2:#26282d; --hair:#222429; --hover:#1c1d21;
+    --green:#4cb782; --amber:#e0a43a; --red:#eb5f5f;
+    --bg:#0f1012; --panel:#17181b; --panel2:#1c1d21;
+  }
+  html[data-theme="dark"] body{background:var(--bg);color:var(--fg)}
+  html[data-theme="dark"] .topbar{background:var(--bg);border-bottom-color:var(--line)}
+  html[data-theme="dark"] .logo{background:#e8e8ea;color:#101113}
+  html[data-theme="dark"] .path{color:#5d6065}
+  html[data-theme="dark"] .tab:hover{background:#1b1c1f}
+  html[data-theme="dark"] .tab.active{background:#24262a;color:#fff}
+  html[data-theme="dark"] .badge{background:rgba(235,95,95,.14);color:#f08a8a}
+  html[data-theme="dark"] .btn{background:#1b1c1f;border-color:#2e3034;color:#e8e8ea}
+  html[data-theme="dark"] .btn:hover{background:#232528}
+  html[data-theme="dark"] .btn.primary{background:#e8e8ea;border-color:#e8e8ea;color:#141518}
+  html[data-theme="dark"] .btn.primary:hover{background:#fff;border-color:#fff}
+  html[data-theme="dark"] .search kbd{background:#1b1c1f;border-color:#33353a;color:#75787d}
+  html[data-theme="dark"] .fchip{background:var(--panel);border-color:#2a2c2f}
+  html[data-theme="dark"] .fchip:hover{background:#1b1c1f}
+  html[data-theme="dark"] .panel{background:var(--panel);border-color:var(--line)}
+  html[data-theme="dark"] .matrix th{background:#1c1d21;border-bottom-color:var(--line)}
+  html[data-theme="dark"] .matrix td{border-bottom-color:var(--line2)}
+  html[data-theme="dark"] .matrix tbody tr:hover td{background:var(--hover)}
+  html[data-theme="dark"] .envdot.prod{background:#c9ccd1}
+  html[data-theme="dark"] .tag-base{background:rgba(76,183,130,.12);color:#7fd3a4}
+  html[data-theme="dark"] .tone-ap{background:rgba(76,183,130,.14);color:#7fd3a4}
+  html[data-theme="dark"] .tone-db{background:rgba(96,165,250,.14);color:#8fc0f8}
+  html[data-theme="dark"] .tone-rd{background:rgba(224,164,58,.14);color:#e8b45f}
+  html[data-theme="dark"] .tone-wk{background:rgba(167,139,250,.15);color:#b9a4f8}
+  html[data-theme="dark"] .status{color:#c9ccd1}
+  html[data-theme="dark"] .state-ok .status{color:#7fd3a4}
+  html[data-theme="dark"] .state-diff .status{color:#e8b45f}
