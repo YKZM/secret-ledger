@@ -98,3 +98,70 @@
   .status{display:flex;align-items:center;gap:8px;margin-top:6px;font-size:13px;line-height:1.3;white-space:nowrap;color:#000}
   .dot{width:6px;height:6px;border-radius:99px;flex:0 0 6px;background:var(--fg4)}
   .hint{margin-top:2px;font-size:11px;color:var(--fg4);line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .state-ok .dot{background:var(--green)}
+  .state-ok .status{color:var(--fg2)}
+  .state-diff .dot{background:var(--amber)}
+  .state-diff .status{color:#000}
+  .state-miss .dot{background:var(--red)}
+  .state-miss .status{color:var(--red)}
+  .state-miss .count{color:var(--red)}
+  .envcell.empty{display:flex;align-items:center;height:58px}
+  .none-label{font-size:12px;color:#c4c4c4}
+
+  /* 覆盖列 */
+  .cover{font-size:12px;color:var(--fg2)}
+  .cover.bad{color:var(--red)}
+  .cover.warn{color:#b07d12}
+  .bars{display:flex;gap:2px;width:70px;margin-top:7px}
+  .bars i{height:2px;flex:1;background:#ededed}
+  .bars i.ok{background:var(--green)}
+  .bars i.diff{background:var(--amber)}
+  .bars i.miss{background:var(--red)}
+
+  .addrow td{height:42px;background:#fff}
+  .addbtn{width:100%;height:42px;border:0;background:none;display:flex;align-items:center;justify-content:center;gap:7px;font-size:13px;color:var(--fg3);cursor:pointer}
+  .addbtn:hover{color:#000}
+
+  /* ---- 底部 ---- */
+  .lower{display:grid;grid-template-columns:1.6fr 1fr;gap:16px;margin-top:16px}
+  .card{border:1px solid var(--line);border-radius:8px;background:#fff;overflow:hidden}
+  .card-head{display:flex;align-items:center;gap:9px;height:42px;padding:0 16px;border-bottom:1px solid var(--line2)}
+  .card-head h2{margin:0;font-size:14px;font-weight:500}
+  .card-head .sub{font-size:12px;color:var(--fg4)}
+  .link{margin-left:auto;border:0;background:none;padding:0;display:inline-flex;align-items:center;gap:5px;font-size:13px;color:var(--fg2);cursor:pointer}
+  .link:hover{color:#000}
+  .chg{display:flex;align-items:center;gap:12px;padding:9px 16px;border-bottom:1px solid var(--line2)}
+  .chg:last-child{border-bottom:none}
+  .chg .ic{width:24px;height:24px;border-radius:6px;display:grid;place-items:center;flex:0 0 24px;border:1px solid var(--line)}
+  .chg .ic.warn{background:#fff8ec;color:#b07d12;border-color:#f6e3c0}
+  .chg .ic.ok{background:#eef5ff;color:var(--green);border-color:#dbe9fd}
+  .chg .ic.bad{background:#fff0f0;color:var(--red);border-color:#fbdcdc}
+  .chg .ic.mute{background:#fafafa;color:#8f8f8f;border-color:#eaeaea}
+  .chg .cline{display:flex;flex-direction:column;min-width:0}
+  .chg .t{font-size:13px;line-height:1.4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .chg .t b{font-weight:500}
+  .chg .s{font-size:11px;color:var(--fg4);line-height:1.4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .chg .time{margin-left:auto;font-size:12px;color:var(--fg4);white-space:nowrap}
+  .base-env{margin-left:auto;font-size:12px;color:var(--fg2);display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+  .base-env:before{content:"";width:6px;height:6px;border-radius:99px;background:#000}
+  .base-body{padding:14px 16px 16px}
+  .base p{margin:0;font-size:13px;line-height:1.6;color:var(--fg2)}
+  .rows{margin-top:12px;border:1px solid var(--line2);border-radius:6px;overflow:hidden}
+  .rows .row{display:flex;align-items:center;height:34px;padding:0 12px;font-size:12px;border-bottom:1px solid var(--line2)}
+  .rows .row:last-child{border-bottom:none}
+  .rows .row span:first-child{color:var(--fg2)}
+  .rows .row span:last-child{margin-left:auto;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+  .rows .muted{color:var(--fg4)}
+  .acts{display:flex;gap:8px;margin-top:14px}
+  .acts .btn{flex:1;justify-content:center;height:34px}
+
+  .foot{display:flex;align-items:center;gap:10px;margin-top:14px;font-size:12px;color:var(--fg4)}
+  .foot-sep{width:1px;height:11px;background:var(--line)}
+  .foot-acts{margin-left:auto;display:flex;gap:8px}
+  .foot-acts .btn{height:32px;font-size:13px}
+</style>
+</head>
+<body><div id="app"></div>
+<script src="./_icons.js"></script>
+<script src="./_matrix.js"></script>
+</body></html>
