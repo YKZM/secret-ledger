@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8"><title>R3 · Supabase</title>
+<style>
+  /* 参考：Supabase Dashboard —— 近黑底、#2b2b2b 细边、品牌绿、等宽字体、小圆角 */
+  :root{
+    --bg:#171717; --panel:#1c1c1c; --panel2:#1f1f1f;
+    --fg:#ededed; --fg2:#9a9a9a; --fg3:#7c7c7c; --fg4:#5f5f5f;
+    --line:#2b2b2b; --line2:#242424; --hover:#202020;
+    --green:#3ecf8e; --amber:#ffb224; --red:#ff6369;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0}
+  body{
+    background:var(--bg);color:var(--fg);
+    font:13px/1.5 -apple-system,BlinkMacSystemFont,"Inter","Segoe UI","PingFang SC","Helvetica Neue",Arial,sans-serif;
+    -webkit-font-smoothing:antialiased;
+  }
+  .ver,.hint,kbd,.chg .s,.count,.cover,.rows .row span:last-child{font-family:ui-monospace,SFMono-Regular,"SF Mono",Menlo,monospace;font-variant-ligatures:none}
+  button{font:inherit;color:inherit}
+  svg{display:block;flex:none}
+  .logo svg{width:13px;height:13px}
+  .tab svg{width:13px;height:13px}
+  .btn svg{width:13px;height:13px}
+  .link svg{width:12px;height:12px}
+  .addbtn svg{width:12px;height:12px}
+
+  /* ---- 顶栏 56px ---- */
+  .topbar{height:56px;display:flex;align-items:center;padding:0 16px;border-bottom:1px solid #262626;background:var(--bg);position:sticky;top:0;z-index:20}
+  .brand{display:flex;align-items:center;gap:9px;flex:0 0 auto}
+  .logo{width:24px;height:24px;border-radius:6px;background:var(--green);color:#0b0b0b;display:grid;place-items:center}
+  .brandname{font-size:13.5px;font-weight:500;letter-spacing:-.01em}
+  .path{font-size:11px;color:var(--fg4);margin-left:4px;font-family:ui-monospace,Menlo,monospace}
+  .nav{display:flex;align-items:center;gap:2px;margin-left:20px;height:56px}
+  .tab{display:inline-flex;align-items:center;gap:7px;height:56px;padding:0 10px;color:var(--fg2);text-decoration:none;font-size:13px;position:relative}
+  .tab:hover{color:var(--fg)}
+  .tab.active{color:#fff}
+  .tab.active:after{content:"";position:absolute;left:8px;right:8px;bottom:-1px;height:2px;border-radius:2px;background:var(--green)}
+  .badge{min-width:18px;height:18px;padding:0 5px;border-radius:4px;background:rgba(255,99,105,.12);color:var(--red);font-size:10.5px;font-weight:500;display:inline-flex;align-items:center;justify-content:center;box-shadow:inset 0 0 0 1px rgba(255,99,105,.25)}
+  .actions{margin-left:auto;display:flex;align-items:center;gap:7px}
+  .btn{height:30px;padding:0 10px;border-radius:6px;border:1px solid #333;background:var(--panel2);color:var(--fg);font-size:12.5px;display:inline-flex;align-items:center;gap:6px;cursor:pointer}
+  .btn:hover{background:#262626;border-color:#3d3d3d}
+  .btn.primary{background:var(--green);border-color:var(--green);color:#0b0b0b;font-weight:500}
+  .btn.primary:hover{background:#4ad99a;border-color:#4ad99a}
+  .search{color:var(--fg3);min-width:196px;justify-content:flex-start;background:var(--panel)}
+  .search kbd{margin-left:auto;font-size:10px;color:var(--fg3);border:1px solid #333;border-radius:4px;padding:1px 4px;background:#242424}
+
+  /* ---- 页头 ---- */
+  .page{padding:22px 20px 40px}
+  .page-head{display:flex;align-items:flex-end;gap:20px}
+  .page-head h1{margin:0;font-size:20px;font-weight:500;letter-spacing:-.015em}
+  .page-head p{margin:4px 0 0;font-size:12.5px;color:var(--fg2)}
+  .legend{margin-left:auto;display:flex;align-items:center;gap:15px;font-size:12px;color:var(--fg2)}
+  .legend span{display:inline-flex;align-items:center}
+  .legend i{width:5px;height:5px;border-radius:99px;display:inline-block;margin-right:6px;background:var(--fg4)}
+  .legend .d-ok{background:var(--green)}
+  .legend .d-diff{background:var(--amber)}
+  .legend .d-miss{background:var(--red)}
+  .legend .d-none{background:transparent;box-shadow:inset 0 0 0 1px #4a4a4a}
+  .legend .sep{width:1px;height:11px;background:#333}
+
+  /* ---- 筛选条 ---- */
+  .toolbar{display:flex;align-items:center;gap:6px;margin-top:12px}
+  .fchip{height:28px;padding:0 9px;border-radius:6px;border:1px solid #2f2f2f;background:var(--panel);font-size:12px;color:var(--fg2);display:inline-flex;align-items:center;gap:6px;cursor:pointer}
+  .fchip:hover{color:var(--fg);border-color:#3d3d3d}
+  .fchip span{color:var(--fg4);font-size:11px}
+  .tb-right{margin-left:auto;font-size:11.5px;color:var(--fg4)}
+
+  /* ---- 矩阵 ---- */
+  .panel{margin-top:10px;border:1px solid var(--line);border-radius:8px;background:var(--panel);overflow:hidden}
+  .matrix{width:100%;border-collapse:separate;border-spacing:0;table-layout:fixed}
+  .matrix th{height:36px;padding:0 12px;text-align:left;font-size:12px;font-weight:400;color:var(--fg2);background:#1e1e1e;border-bottom:1px solid var(--line)}
+  .matrix td{height:58px;padding:0 12px;vertical-align:middle;border-bottom:1px solid var(--line2)}
+  .matrix th+th,.matrix td+td{border-left:1px solid #232323}
+  .matrix tbody tr:hover td{background:var(--hover)}
+  .matrix tbody tr:last-child td{border-bottom:none}
+  .th-comp{width:236px}
+  .th-cover{width:148px}
+  .th-n{margin-left:6px;color:var(--fg4);font-size:11px}
+  .th-env{white-space:nowrap}
+  .envdot{display:inline-block;width:5px;height:5px;border-radius:99px;margin-right:6px;vertical-align:middle;background:var(--fg4)}
+  .envdot.prod{background:#c9c9c9}
+  .envdot.dev{background:#6aa7e8}
+  .envdot.test{background:#a894e8}
+  .tag-base{display:inline-block;margin-left:6px;padding:0 4px;height:15px;line-height:15px;border-radius:3px;background:rgba(62,207,142,.12);color:var(--green);font-size:10px;box-shadow:inset 0 0 0 1px rgba(62,207,142,.25)}
+
+  /* 组件列 */
+  .comp{display:flex;align-items:center;gap:9px;min-width:0}
+  .avatar{width:24px;height:24px;border-radius:6px;display:grid;place-items:center;font-size:9.5px;font-weight:600;letter-spacing:.02em;flex:0 0 24px}
+  .clines{display:flex;flex-direction:column;min-width:0}
+  .cname{font-size:13px;font-weight:500;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .ckind{font-size:11px;color:var(--fg4);line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .tone-ap{background:rgba(62,207,142,.12);color:var(--green)}
+  .tone-db{background:rgba(106,167,232,.14);color:#8bc0f5}
+  .tone-rd{background:rgba(255,178,36,.12);color:var(--amber)}
+  .tone-wk{background:rgba(168,148,232,.14);color:#c2b2f7}
+
+  /* 环境单元格 */
+  .envcell{min-width:0}
+  .meta{display:flex;align-items:center;gap:6px}
+  .ver{font-size:11px;color:var(--fg4);line-height:1}
