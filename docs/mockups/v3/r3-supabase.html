@@ -98,3 +98,74 @@
   .envcell{min-width:0}
   .meta{display:flex;align-items:center;gap:6px}
   .ver{font-size:11px;color:var(--fg4);line-height:1}
+  .count{margin-left:auto;font-size:11px;color:var(--fg4);line-height:1}
+  .status{display:flex;align-items:center;gap:6px;margin-top:5px;font-size:12px;line-height:1.3;white-space:nowrap}
+  .dot{width:5px;height:5px;border-radius:99px;flex:0 0 5px;background:var(--fg4)}
+  .hint{margin-top:2px;font-size:10.5px;color:#4e4e4e;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .state-ok .dot{background:var(--green)}
+  .state-ok .status{color:#8fe3bb}
+  .state-diff .dot{background:var(--amber)}
+  .state-diff .status{color:#ffcb73}
+  .state-miss .dot{background:var(--red)}
+  .state-miss .status{color:#ff8f93}
+  .state-miss .count{color:#ff8f93}
+  .envcell.empty{display:flex;align-items:center;height:58px}
+  .none-label{font-size:11.5px;color:#4a4a4a}
+
+  /* 覆盖列 */
+  .cover{font-size:11.5px;color:var(--fg2)}
+  .cover.bad{color:#ff8f93}
+  .cover.warn{color:#ffcb73}
+  .bars{display:flex;gap:2px;width:64px;margin-top:6px}
+  .bars i{height:2px;flex:1;background:#2f2f2f}
+  .bars i.ok{background:var(--green)}
+  .bars i.diff{background:var(--amber)}
+  .bars i.miss{background:var(--red)}
+
+  .addrow td{height:36px;background:#1a1a1a}
+  .addbtn{width:100%;height:36px;border:0;background:none;display:flex;align-items:center;justify-content:center;gap:6px;font-size:11.5px;color:var(--fg3);cursor:pointer}
+  .addbtn:hover{color:var(--fg)}
+
+  /* ---- 底部 ---- */
+  .lower{display:grid;grid-template-columns:1.55fr 1fr;gap:12px;margin-top:12px}
+  .card{border:1px solid var(--line);border-radius:8px;background:var(--panel);overflow:hidden}
+  .card-head{display:flex;align-items:center;gap:8px;height:38px;padding:0 12px;border-bottom:1px solid var(--line2)}
+  .card-head h2{margin:0;font-size:12.5px;font-weight:500}
+  .card-head .sub{font-size:11px;color:var(--fg4)}
+  .link{margin-left:auto;border:0;background:none;padding:0;display:inline-flex;align-items:center;gap:4px;font-size:11.5px;color:var(--fg2);cursor:pointer}
+  .link:hover{color:var(--green)}
+  .chg{display:flex;align-items:center;gap:9px;padding:8px 12px;border-bottom:1px solid var(--line2)}
+  .chg:last-child{border-bottom:none}
+  .chg .ic{width:22px;height:22px;border-radius:6px;display:grid;place-items:center;flex:0 0 22px}
+  .chg .ic.warn{background:rgba(255,178,36,.12);color:var(--amber)}
+  .chg .ic.ok{background:rgba(62,207,142,.12);color:var(--green)}
+  .chg .ic.bad{background:rgba(255,99,105,.12);color:var(--red)}
+  .chg .ic.mute{background:#242424;color:#8a8a8a}
+  .chg .cline{display:flex;flex-direction:column;min-width:0}
+  .chg .t{font-size:12.5px;line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .chg .t b{font-weight:500}
+  .chg .s{font-size:10.5px;color:var(--fg4);line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .chg .time{margin-left:auto;font-size:11px;color:var(--fg4);white-space:nowrap}
+  .base-env{margin-left:auto;font-size:11.5px;color:var(--fg2);display:inline-flex;align-items:center;gap:5px;white-space:nowrap;font-family:ui-monospace,Menlo,monospace}
+  .base-env:before{content:"";width:5px;height:5px;border-radius:99px;background:#c9c9c9}
+  .base-body{padding:11px 12px 12px}
+  .base p{margin:0;font-size:12px;line-height:1.6;color:var(--fg2)}
+  .rows{margin-top:9px;border:1px solid var(--line2);border-radius:6px;overflow:hidden;background:#1a1a1a}
+  .rows .row{display:flex;align-items:center;height:29px;padding:0 9px;font-size:11.5px;border-bottom:1px solid var(--line2)}
+  .rows .row:last-child{border-bottom:none}
+  .rows .row span:first-child{color:var(--fg2)}
+  .rows .row span:last-child{margin-left:auto;color:var(--fg)}
+  .rows .muted{color:var(--fg4)}
+  .acts{display:flex;gap:6px;margin-top:10px}
+  .acts .btn{flex:1;justify-content:center}
+
+  .foot{display:flex;align-items:center;gap:9px;margin-top:14px;padding:0 2px;font-size:11.5px;color:var(--fg4)}
+  .foot-sep{width:1px;height:10px;background:#333}
+  .foot-acts{margin-left:auto;display:flex;gap:6px}
+  .foot-acts .btn{height:28px;font-size:11.5px}
+</style>
+</head>
+<body><div id="app"></div>
+<script src="./_icons.js"></script>
+<script src="./_matrix.js"></script>
+</body></html>
