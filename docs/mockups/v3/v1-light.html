@@ -298,3 +298,103 @@
 
               <tr class="border-t border-zinc-100 hover:bg-zinc-50/60 transition-colors group">
                 <td class="px-4 h-[52px]">
+                  <div class="flex items-center gap-2.5">
+                    <div class="size-7 rounded-md bg-orange-50 text-orange-700 grid place-items-center ring-1 ring-inset ring-orange-600/10 text-[10px] font-semibold">RD</div>
+                    <div class="min-w-0"><div class="font-medium truncate">Redis</div><div class="text-[11.5px] text-zinc-400">缓存</div></div>
+                  </div>
+                </td>
+                <td class="px-4"><span class="inline-flex items-center gap-1.5 text-[12.5px]"><i class="size-1.5 rounded-full bg-violet-500"></i>test</span></td>
+                <td class="px-4 mono text-[12px] text-zinc-500">v1</td>
+                <td class="px-4"><div class="flex items-center gap-2"><div class="flex h-1 w-10 gap-px overflow-hidden rounded-full"><i class="flex-1 bg-zinc-300"></i><i class="flex-1 bg-zinc-300"></i><i class="flex-1 bg-zinc-300"></i><i class="flex-1 bg-zinc-300"></i><i class="flex-1 bg-zinc-300"></i></div><span class="text-[12px] text-zinc-400 tabnum">5/5</span></div></td>
+                <td class="px-4"><span class="inline-flex items-center gap-1.5 h-[22px] px-2 rounded-md text-[11.5px] font-medium bg-amber-50 text-amber-700 ring-1 ring-inset ring-amber-600/15 whitespace-nowrap"><i class="size-1 rounded-full bg-amber-500"></i>2 个值不同</span></td>
+                <td class="px-4 text-right text-[12px] text-zinc-400">2 小时前</td>
+              </tr>
+
+              <tr class="border-t border-zinc-100 hover:bg-zinc-50/60 transition-colors group">
+                <td class="px-4 h-[52px]">
+                  <div class="flex items-center gap-2.5">
+                    <div class="size-7 rounded-md bg-violet-50 text-violet-700 grid place-items-center ring-1 ring-inset ring-violet-600/10 text-[10px] font-semibold">WK</div>
+                    <div class="min-w-0"><div class="font-medium truncate">worker</div><div class="text-[11.5px] text-zinc-400">异步任务</div></div>
+                  </div>
+                </td>
+                <td class="px-4"><span class="inline-flex items-center gap-1.5 text-[12.5px]"><i class="size-1.5 rounded-full bg-zinc-800"></i>prod</span></td>
+                <td class="px-4 mono text-[12px] text-zinc-500">v1</td>
+                <td class="px-4"><div class="flex items-center gap-2"><div class="flex h-1 w-10 gap-px overflow-hidden rounded-full"><i class="flex-1 bg-zinc-300"></i><i class="flex-1 bg-zinc-300"></i></div><span class="text-[12px] text-zinc-400 tabnum">2/2</span></div></td>
+                <td class="px-4"><span class="inline-flex items-center gap-1.5 h-[22px] px-2 rounded-md text-[11.5px] font-medium bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-600/15 whitespace-nowrap"><i class="size-1 rounded-full bg-emerald-500"></i>基线</span></td>
+                <td class="px-4 text-right text-[12px] text-zinc-400">—</td>
+              </tr>
+
+              <tr class="border-t border-zinc-100 hover:bg-zinc-50/60 transition-colors group">
+                <td class="px-4 h-[52px]">
+                  <div class="flex items-center gap-2.5">
+                    <div class="size-7 rounded-md bg-violet-50 text-violet-700 grid place-items-center ring-1 ring-inset ring-violet-600/10 text-[10px] font-semibold">WK</div>
+                    <div class="min-w-0"><div class="font-medium truncate">worker</div><div class="text-[11.5px] text-zinc-400">异步任务</div></div>
+                  </div>
+                </td>
+                <td class="px-4"><span class="inline-flex items-center gap-1.5 text-[12.5px]"><i class="size-1.5 rounded-full bg-sky-500"></i>dev</span></td>
+                <td class="px-4 mono text-[12px] text-zinc-500">v1</td>
+                <td class="px-4"><div class="flex items-center gap-2"><div class="flex h-1 w-10 gap-px overflow-hidden rounded-full"><i class="flex-1 bg-zinc-300"></i><i class="flex-1 bg-zinc-300"></i></div><span class="text-[12px] text-zinc-400 tabnum">2/2</span></div></td>
+                <td class="px-4"><span class="inline-flex items-center gap-1.5 h-[22px] px-2 rounded-md text-[11.5px] font-medium bg-amber-50 text-amber-700 ring-1 ring-inset ring-amber-600/15 whitespace-nowrap"><i class="size-1 rounded-full bg-amber-500"></i>2 个值不同</span></td>
+                <td class="px-4 text-right text-[12px] text-zinc-400">昨天</td>
+              </tr>
+            </tbody>
+          </table>
+
+          <div class="flex items-center gap-2 px-4 h-10 border-t border-zinc-100 text-[11.5px] text-zinc-400">
+            <span>共 9 个实例</span><span class="text-zinc-300">·</span><span>点一行看它的变量，和基线并排</span>
+            <button class="ml-auto text-[11.5px] text-zinc-500 hover:text-zinc-900">列设置</button>
+          </div>
+        </section>
+
+        <!-- 右栏 -->
+        <div class="flex flex-col gap-5">
+          <section class="rounded-xl border border-zinc-200 bg-white shadow-[0_1px_2px_rgba(0,0,0,.04)] overflow-hidden">
+            <div class="flex items-center gap-2 px-4 h-12 border-b border-zinc-100">
+              <h2 class="text-[13px] font-semibold">要处理</h2>
+              <span class="inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-red-50 text-[10.5px] font-medium text-red-600 ring-1 ring-inset ring-red-600/15 tabnum">3</span>
+              <button class="ml-auto text-[12px] text-zinc-400 hover:text-zinc-700">按严重度</button>
+            </div>
+            <div class="divide-y divide-zinc-100">
+              <a href="#" class="block px-4 py-3 hover:bg-zinc-50/70 transition-colors">
+                <div class="flex items-start gap-2.5">
+                  <div class="mt-0.5 size-4 rounded-full bg-red-50 text-red-600 grid place-items-center ring-1 ring-inset ring-red-600/15 shrink-0">
+                    <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 8v5M12 17h.01"/></svg>
+                  </div>
+                  <div class="min-w-0">
+                    <div class="text-[12.5px] font-medium leading-5">MySQL / dev 缺 MYSQL_DATABASE</div>
+                    <div class="text-[11.5px] text-zinc-500 mt-0.5 leading-4">prod 有、dev 没有 —— 启动会拿不到库名</div>
+                  </div>
+                </div>
+              </a>
+              <a href="#" class="block px-4 py-3 hover:bg-zinc-50/70 transition-colors">
+                <div class="flex items-start gap-2.5">
+                  <div class="mt-0.5 size-4 rounded-full bg-amber-50 text-amber-600 grid place-items-center ring-1 ring-inset ring-amber-600/15 shrink-0">
+                    <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 8v5M12 17h.01"/></svg>
+                  </div>
+                  <div class="min-w-0">
+                    <div class="text-[12.5px] font-medium leading-5">Redis 的密码 3 个环境共用</div>
+                    <div class="text-[11.5px] text-zinc-500 mt-0.5 leading-4">dev · prod · test，轮换时要一起改</div>
+                  </div>
+                </div>
+              </a>
+              <a href="#" class="block px-4 py-3 hover:bg-zinc-50/70 transition-colors">
+                <div class="flex items-start gap-2.5">
+                  <div class="mt-0.5 size-4 rounded-full bg-amber-50 text-amber-600 grid place-items-center ring-1 ring-inset ring-amber-600/15 shrink-0">
+                    <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 8v5M12 17h.01"/></svg>
+                  </div>
+                  <div class="min-w-0">
+                    <div class="text-[12.5px] font-medium leading-5">worker / dev 有 2 个值不同</div>
+                    <div class="text-[11.5px] text-zinc-500 mt-0.5 leading-4">WORKER_CONCURRENCY · WORKER_QUEUE_URL</div>
+                  </div>
+                </div>
+              </a>
+            </div>
+            <div class="px-4 h-10 flex items-center border-t border-zinc-100">
+              <button class="text-[12px] font-medium text-zinc-700 hover:text-zinc-900 inline-flex items-center gap-1">
+                全部检查项
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+              </button>
+            </div>
+          </section>
+
+          <section class="rounded-xl border border-zinc-200 bg-white shadow-[0_1px_2px_rgba(0,0,0,.04)] overflow-hidden">
