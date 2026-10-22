@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8"><title>V4 · 矩阵</title>
+<script src="./tailwind.js"></script>
+<style>
+  :root{--mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace}
+  html{-webkit-font-smoothing:antialiased}
+  body{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC",system-ui,sans-serif}
+  .mono{font-family:var(--mono)}
+  .tabnum{font-variant-numeric:tabular-nums}
+  table.matrix{border-collapse:separate;border-spacing:0;table-layout:fixed;width:100%}
+  table.matrix th,table.matrix td{padding:0}
+  table.matrix tbody tr:hover td:not(.alert){background:#fbfbfb}
+  ::-webkit-scrollbar{width:10px;height:10px}
+  ::-webkit-scrollbar-thumb{background:#d4d4d8;border-radius:8px;border:3px solid transparent;background-clip:content-box}
+</style>
+</head>
+<body class="bg-zinc-50 text-zinc-900">
+
+<!-- 顶栏（没有侧栏，导航横置） -->
+<header class="h-14 bg-white/85 backdrop-blur-md border-b border-zinc-200 sticky top-0 z-30">
+  <div class="h-full px-6 flex items-center gap-6">
+    <div class="flex items-center gap-2.5 shrink-0">
+      <div class="size-7 rounded-lg bg-zinc-900 grid place-items-center shadow-sm">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.2" stroke-linecap="round"><path d="M4 7h16M4 12h10M4 17h13"/></svg>
+      </div>
+      <span class="text-[13px] font-semibold tracking-tight">中间件</span>
+      <span class="text-[11.5px] text-zinc-400 ml-1">~/.mw/demo</span>
+    </div>
+
+    <nav class="flex items-center gap-0.5 text-[13px]">
+      <a href="#" class="h-8 px-3 rounded-lg inline-flex items-center gap-2 bg-zinc-100 text-zinc-900 font-medium">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+        矩阵
+      </a>
+      <a href="#" class="h-8 px-3 rounded-lg inline-flex items-center gap-2 text-zinc-500 hover:text-zinc-900 hover:bg-zinc-50">实例</a>
+      <a href="#" class="h-8 px-3 rounded-lg inline-flex items-center gap-2 text-zinc-500 hover:text-zinc-900 hover:bg-zinc-50">
+        体检
+        <span class="inline-flex items-center justify-center min-w-[17px] h-[17px] px-1 rounded-full bg-red-50 text-[10.5px] font-medium text-red-600 ring-1 ring-inset ring-red-600/15 tabnum">4</span>
+      </a>
+      <a href="#" class="h-8 px-3 rounded-lg inline-flex items-center gap-2 text-zinc-500 hover:text-zinc-900 hover:bg-zinc-50">凭据</a>
+      <a href="#" class="h-8 px-3 rounded-lg inline-flex items-center gap-2 text-zinc-500 hover:text-zinc-900 hover:bg-zinc-50">落差</a>
+      <a href="#" class="h-8 px-3 rounded-lg inline-flex items-center gap-2 text-zinc-500 hover:text-zinc-900 hover:bg-zinc-50">对比</a>
+    </nav>
+
+    <div class="ml-auto flex items-center gap-2">
+      <button class="size-8 rounded-lg border border-zinc-200 bg-white grid place-items-center text-zinc-500 hover:bg-zinc-50" title="搜索 ⌘K">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M16.5 16.5L21 21"/></svg>
+      </button>
+      <button class="h-8 px-3 rounded-lg border border-zinc-200 bg-white text-[12.5px] font-medium text-zinc-700 shadow-[0_1px_2px_rgba(0,0,0,.04)] hover:bg-zinc-50 inline-flex items-center gap-1.5">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4M12 4L7 9M12 4l5 5M5 19h14"/></svg>
+        导入 .env
+      </button>
+      <button class="h-8 px-3 rounded-lg bg-zinc-900 text-[12.5px] font-medium text-white shadow-[0_1px_2px_rgba(0,0,0,.15)] hover:bg-zinc-800 inline-flex items-center gap-1.5">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+        新组件
+      </button>
+    </div>
+  </div>
+</header>
+
+<main class="px-6 lg:px-8 py-6">
+
+  <!-- 页头 -->
+  <div class="flex flex-wrap items-end gap-x-6 gap-y-3">
+    <div>
+      <h1 class="text-[22px] leading-7 font-semibold tracking-[-0.02em]">矩阵</h1>
+      <p class="mt-1 text-[13px] text-zinc-500">一行一个组件，一列一个环境。空格就是没配。</p>
+    </div>
+
+    <div class="ml-auto flex items-center gap-5 text-[12.5px]">
+      <div class="flex items-center gap-1.5"><span class="size-1.5 rounded-full bg-emerald-500"></span><span class="font-medium tabnum">4</span><span class="text-zinc-400">和基线一致</span></div>
+      <div class="flex items-center gap-1.5"><span class="size-1.5 rounded-full bg-amber-500"></span><span class="font-medium tabnum">4</span><span class="text-zinc-400">值不同</span></div>
+      <div class="flex items-center gap-1.5"><span class="size-1.5 rounded-full bg-red-500"></span><span class="font-medium tabnum">1</span><span class="text-zinc-400">缺变量</span></div>
+      <div class="h-5 w-px bg-zinc-200"></div>
+      <div class="flex items-center gap-1.5 text-zinc-400"><span class="size-2 rounded-[3px] ring-1 ring-inset ring-zinc-300 bg-white"></span>未配置</div>
+    </div>
+  </div>
+
+  <!-- 矩阵 -->
+  <div class="mt-4 rounded-xl border border-zinc-200 bg-white shadow-[0_1px_2px_rgba(0,0,0,.04)] overflow-hidden">
+    <table class="matrix">
+      <colgroup>
+        <col style="width:236px"><col><col><col><col style="width:150px">
+      </colgroup>
+      <thead>
+        <tr class="bg-white">
+          <th class="h-12 px-4 text-left border-b border-zinc-200">
+            <span class="text-[11.5px] font-medium text-zinc-400">组件</span>
+            <span class="ml-1.5 text-[11px] text-zinc-300 tabnum">4</span>
+          </th>
+          <th class="h-12 px-4 text-left border-b border-l border-zinc-200">
+            <div class="flex items-center gap-2">
+              <i class="size-1.5 rounded-full bg-zinc-800"></i>
+              <span class="text-[12.5px] font-medium text-zinc-800">prod</span>
+              <span class="text-[10.5px] font-medium text-emerald-700 bg-emerald-50 ring-1 ring-inset ring-emerald-600/15 rounded px-1.5 py-px">基线</span>
+            </div>
+          </th>
+          <th class="h-12 px-4 text-left border-b border-l border-zinc-200">
+            <div class="flex items-center gap-2">
+              <i class="size-1.5 rounded-full bg-sky-500"></i>
