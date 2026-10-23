@@ -98,3 +98,103 @@
           <th class="h-12 px-4 text-left border-b border-l border-zinc-200">
             <div class="flex items-center gap-2">
               <i class="size-1.5 rounded-full bg-sky-500"></i>
+              <span class="text-[12.5px] font-medium text-zinc-800">dev</span>
+            </div>
+          </th>
+          <th class="h-12 px-4 text-left border-b border-l border-zinc-200">
+            <div class="flex items-center gap-2">
+              <i class="size-1.5 rounded-full bg-violet-500"></i>
+              <span class="text-[12.5px] font-medium text-zinc-800">test</span>
+            </div>
+          </th>
+          <th class="h-12 px-4 text-left text-[11.5px] font-medium text-zinc-400 border-b border-l border-zinc-200">覆盖</th>
+        </tr>
+      </thead>
+      <tbody>
+
+        <!-- app-gateway -->
+        <tr>
+          <td class="border-b border-zinc-100 align-middle">
+            <div class="flex items-center gap-3 px-4 py-3.5">
+              <div class="size-8 rounded-lg bg-emerald-50 text-emerald-700 grid place-items-center ring-1 ring-inset ring-emerald-600/10 text-[10.5px] font-semibold shrink-0">AP</div>
+              <div class="min-w-0">
+                <div class="text-[13px] font-medium truncate">app-gateway</div>
+                <div class="text-[11.5px] text-zinc-400">网关 · 4 变量</div>
+              </div>
+            </div>
+          </td>
+
+          <td class="border-b border-l border-zinc-100">
+            <div class="px-4 py-3">
+              <div class="flex items-center gap-2">
+                <span class="mono text-[11px] text-zinc-400">v1</span>
+                <span class="ml-auto text-[11px] text-zinc-400 tabnum">4/4</span>
+              </div>
+              <div class="mt-2 flex items-center gap-2">
+                <span class="inline-flex items-center gap-1.5 h-[21px] px-2 rounded-md text-[11px] font-medium bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-600/15"><i class="size-1 rounded-full bg-emerald-500"></i>一致</span>
+                <span class="text-[10.5px] text-zinc-400 truncate">4 个变量已对齐</span>
+              </div>
+            </div>
+          </td>
+
+          <td class="border-b border-l border-zinc-100">
+            <div class="px-4 py-3">
+              <div class="flex items-center gap-2">
+                <span class="mono text-[11px] text-zinc-400">v1</span>
+                <span class="ml-auto text-[11px] text-zinc-400 tabnum">4/4</span>
+              </div>
+              <div class="mt-2 flex items-center gap-2">
+                <span class="inline-flex items-center gap-1.5 h-[21px] px-2 rounded-md text-[11px] font-medium bg-amber-50 text-amber-700 ring-1 ring-inset ring-amber-600/15 shrink-0"><i class="size-1 rounded-full bg-amber-500"></i>2 个值不同</span>
+                <span class="mono text-[10.5px] text-zinc-400 truncate">GATEWAY_MYSQL_URL · GATEWAY_REDIS_URL</span>
+              </div>
+            </div>
+          </td>
+
+          <td class="border-b border-l border-zinc-100">
+            <div class="px-4 py-3">
+              <div class="h-[54px] rounded-lg border border-dashed border-zinc-200 grid place-items-center">
+                <span class="text-[11px] text-zinc-300">未配置</span>
+              </div>
+            </div>
+          </td>
+
+          <td class="border-b border-l border-zinc-100">
+            <div class="px-4">
+              <div class="text-[12px] text-zinc-600 tabnum">2 / 3 环境</div>
+              <div class="mt-1.5 flex h-1 w-16 gap-px overflow-hidden rounded-full"><i class="flex-1 bg-emerald-400"></i><i class="flex-1 bg-amber-400"></i><i class="flex-1 bg-zinc-200"></i></div>
+            </div>
+          </td>
+        </tr>
+
+        <!-- MySQL -->
+        <tr>
+          <td class="border-b border-zinc-100 align-middle">
+            <div class="flex items-center gap-3 px-4 py-3.5">
+              <div class="size-8 rounded-lg bg-sky-50 text-sky-700 grid place-items-center ring-1 ring-inset ring-sky-600/10 text-[10.5px] font-semibold shrink-0">DB</div>
+              <div class="min-w-0">
+                <div class="text-[13px] font-medium truncate">MySQL</div>
+                <div class="text-[11.5px] text-zinc-400">数据库 · 5 变量</div>
+              </div>
+            </div>
+          </td>
+
+          <td class="border-b border-l border-zinc-100">
+            <div class="px-4 py-3">
+              <div class="flex items-center gap-2">
+                <span class="mono text-[11px] text-zinc-400">v1</span>
+                <span class="ml-auto text-[11px] text-zinc-400 tabnum">5/5</span>
+              </div>
+              <div class="mt-2 flex items-center gap-2">
+                <span class="inline-flex items-center gap-1.5 h-[21px] px-2 rounded-md text-[11px] font-medium bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-600/15"><i class="size-1 rounded-full bg-emerald-500"></i>一致</span>
+                <span class="text-[10.5px] text-zinc-400 truncate">5 个变量已对齐</span>
+              </div>
+            </div>
+          </td>
+
+          <td class="border-b border-l border-zinc-100 alert bg-red-50/40">
+            <div class="px-4 py-3">
+              <div class="flex items-center gap-2">
+                <span class="mono text-[11px] text-zinc-400">v1</span>
+                <span class="ml-auto text-[11px] text-red-400 tabnum">4/5</span>
+              </div>
+              <div class="mt-2 flex items-center gap-2">
