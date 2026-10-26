@@ -198,3 +198,103 @@
                 <span class="ml-auto text-[11px] text-red-400 tabnum">4/5</span>
               </div>
               <div class="mt-2 flex items-center gap-2">
+                <span class="inline-flex items-center gap-1.5 h-[21px] px-2 rounded-md text-[11px] font-medium bg-red-50 text-red-700 ring-1 ring-inset ring-red-600/20 shrink-0"><i class="size-1 rounded-full bg-red-500"></i>缺 1 个</span>
+                <span class="mono text-[10.5px] text-red-400 truncate">MYSQL_DATABASE</span>
+              </div>
+            </div>
+          </td>
+
+          <td class="border-b border-l border-zinc-100">
+            <div class="px-4 py-3">
+              <div class="h-[54px] rounded-lg border border-dashed border-zinc-200 grid place-items-center">
+                <span class="text-[11px] text-zinc-300">未配置</span>
+              </div>
+            </div>
+          </td>
+
+          <td class="border-b border-l border-zinc-100">
+            <div class="px-4">
+              <div class="text-[12px] text-red-600">缺 1 个变量</div>
+              <div class="mt-1.5 flex h-1 w-16 gap-px overflow-hidden rounded-full"><i class="flex-1 bg-emerald-400"></i><i class="flex-1 bg-red-400"></i><i class="flex-1 bg-zinc-200"></i></div>
+            </div>
+          </td>
+        </tr>
+
+        <!-- Redis -->
+        <tr>
+          <td class="border-b border-zinc-100 align-middle">
+            <div class="flex items-center gap-3 px-4 py-3.5">
+              <div class="size-8 rounded-lg bg-orange-50 text-orange-700 grid place-items-center ring-1 ring-inset ring-orange-600/10 text-[10.5px] font-semibold shrink-0">RD</div>
+              <div class="min-w-0">
+                <div class="text-[13px] font-medium truncate">Redis</div>
+                <div class="text-[11.5px] text-zinc-400">缓存 · 6 变量</div>
+              </div>
+            </div>
+          </td>
+
+          <td class="border-b border-l border-zinc-100">
+            <div class="px-4 py-3">
+              <div class="flex items-center gap-2">
+                <span class="mono text-[11px] text-zinc-400">v1</span>
+                <span class="ml-auto text-[11px] text-zinc-400 tabnum">5/5</span>
+              </div>
+              <div class="mt-2 flex items-center gap-2">
+                <span class="inline-flex items-center gap-1.5 h-[21px] px-2 rounded-md text-[11px] font-medium bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-600/15"><i class="size-1 rounded-full bg-emerald-500"></i>一致</span>
+                <span class="text-[10.5px] text-zinc-400 truncate">5 个变量已对齐</span>
+              </div>
+            </div>
+          </td>
+
+          <td class="border-b border-l border-zinc-100">
+            <div class="px-4 py-3">
+              <div class="flex items-center gap-2">
+                <span class="mono text-[11px] text-zinc-400">v1</span>
+                <span class="ml-auto text-[11px] text-zinc-400 tabnum">6/5</span>
+              </div>
+              <div class="mt-2 flex items-center gap-2">
+                <span class="inline-flex items-center gap-1.5 h-[21px] px-2 rounded-md text-[11px] font-medium bg-amber-50 text-amber-700 ring-1 ring-inset ring-amber-600/15 shrink-0"><i class="size-1 rounded-full bg-amber-500"></i>2 个值不同</span>
+                <span class="mono text-[10.5px] text-zinc-400 truncate">+REDIS_TIMEOUT</span>
+              </div>
+            </div>
+          </td>
+
+          <td class="border-b border-l border-zinc-100">
+            <div class="px-4 py-3">
+              <div class="flex items-center gap-2">
+                <span class="mono text-[11px] text-zinc-400">v1</span>
+                <span class="ml-auto text-[11px] text-zinc-400 tabnum">5/5</span>
+              </div>
+              <div class="mt-2 flex items-center gap-2">
+                <span class="inline-flex items-center gap-1.5 h-[21px] px-2 rounded-md text-[11px] font-medium bg-amber-50 text-amber-700 ring-1 ring-inset ring-amber-600/15 shrink-0"><i class="size-1 rounded-full bg-amber-500"></i>2 个值不同</span>
+                <span class="mono text-[10.5px] text-zinc-400 truncate">REDIS_HOST · REDIS_MAXMEMORY</span>
+              </div>
+            </div>
+          </td>
+
+          <td class="border-b border-l border-zinc-100">
+            <div class="px-4">
+              <div class="text-[12px] text-amber-600">2 处不同</div>
+              <div class="mt-1.5 flex h-1 w-16 gap-px overflow-hidden rounded-full"><i class="flex-1 bg-emerald-400"></i><i class="flex-1 bg-amber-400"></i><i class="flex-1 bg-amber-400"></i></div>
+            </div>
+          </td>
+        </tr>
+
+        <!-- worker -->
+        <tr>
+          <td class="border-b border-zinc-100 align-middle">
+            <div class="flex items-center gap-3 px-4 py-3.5">
+              <div class="size-8 rounded-lg bg-violet-50 text-violet-700 grid place-items-center ring-1 ring-inset ring-violet-600/10 text-[10.5px] font-semibold shrink-0">WK</div>
+              <div class="min-w-0">
+                <div class="text-[13px] font-medium truncate">worker</div>
+                <div class="text-[11.5px] text-zinc-400">异步任务 · 2 变量</div>
+              </div>
+            </div>
+          </td>
+
+          <td class="border-b border-l border-zinc-100">
+            <div class="px-4 py-3">
+              <div class="flex items-center gap-2">
+                <span class="mono text-[11px] text-zinc-400">v1</span>
+                <span class="ml-auto text-[11px] text-zinc-400 tabnum">2/2</span>
+              </div>
+              <div class="mt-2 flex items-center gap-2">
