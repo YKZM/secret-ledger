@@ -298,3 +298,103 @@
                 <span class="ml-auto text-[11px] text-zinc-400 tabnum">2/2</span>
               </div>
               <div class="mt-2 flex items-center gap-2">
+                <span class="inline-flex items-center gap-1.5 h-[21px] px-2 rounded-md text-[11px] font-medium bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-600/15"><i class="size-1 rounded-full bg-emerald-500"></i>一致</span>
+                <span class="text-[10.5px] text-zinc-400 truncate">2 个变量已对齐</span>
+              </div>
+            </div>
+          </td>
+
+          <td class="border-b border-l border-zinc-100">
+            <div class="px-4 py-3">
+              <div class="flex items-center gap-2">
+                <span class="mono text-[11px] text-zinc-400">v1</span>
+                <span class="ml-auto text-[11px] text-zinc-400 tabnum">2/2</span>
+              </div>
+              <div class="mt-2 flex items-center gap-2">
+                <span class="inline-flex items-center gap-1.5 h-[21px] px-2 rounded-md text-[11px] font-medium bg-amber-50 text-amber-700 ring-1 ring-inset ring-amber-600/15 shrink-0"><i class="size-1 rounded-full bg-amber-500"></i>2 个值不同</span>
+                <span class="mono text-[10.5px] text-zinc-400 truncate">WORKER_CONCURRENCY · …</span>
+              </div>
+            </div>
+          </td>
+
+          <td class="border-b border-l border-zinc-100">
+            <div class="px-4 py-3">
+              <div class="h-[54px] rounded-lg border border-dashed border-zinc-200 grid place-items-center">
+                <span class="text-[11px] text-zinc-300">未配置</span>
+              </div>
+            </div>
+          </td>
+
+          <td class="border-b border-l border-zinc-100">
+            <div class="px-4">
+              <div class="text-[12px] text-zinc-600 tabnum">2 / 3 环境</div>
+              <div class="mt-1.5 flex h-1 w-16 gap-px overflow-hidden rounded-full"><i class="flex-1 bg-emerald-400"></i><i class="flex-1 bg-amber-400"></i><i class="flex-1 bg-zinc-200"></i></div>
+            </div>
+          </td>
+        </tr>
+
+        <tr>
+          <td colspan="5" class="bg-zinc-50/50">
+            <button class="w-full h-11 flex items-center justify-center gap-2 text-[12px] text-zinc-400 hover:text-zinc-700 transition-colors">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+              加一个组件
+            </button>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <!-- 底部 -->
+  <div class="mt-4 grid grid-cols-1 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] gap-4">
+
+    <section class="rounded-xl border border-zinc-200 bg-white shadow-[0_1px_2px_rgba(0,0,0,.04)] overflow-hidden">
+      <div class="flex items-center gap-2 px-4 h-12 border-b border-zinc-100">
+        <h2 class="text-[13px] font-semibold">最近改动</h2>
+        <span class="text-[11.5px] text-zinc-400">谁动了哪个变量</span>
+        <button class="ml-auto text-[11.5px] text-zinc-500 hover:text-zinc-900 inline-flex items-center gap-1">
+          时间机器
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+        </button>
+      </div>
+      <div class="divide-y divide-zinc-100">
+        <div class="flex items-center gap-3 px-4 h-[54px] hover:bg-zinc-50/70">
+          <div class="size-7 rounded-lg bg-amber-50 text-amber-600 grid place-items-center ring-1 ring-inset ring-amber-600/10 shrink-0">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>
+          </div>
+          <div class="min-w-0">
+            <div class="text-[12.5px]"><span class="font-medium">Redis / dev</span> <span class="text-zinc-500">改了两个变量</span></div>
+            <div class="text-[11.5px] text-zinc-400 mono truncate">REDIS_HOST · REDIS_MAXMEMORY</div>
+          </div>
+          <span class="ml-auto shrink-0 text-[11.5px] text-zinc-400 tabnum">2 小时前</span>
+        </div>
+        <div class="flex items-center gap-3 px-4 h-[54px] hover:bg-zinc-50/70">
+          <div class="size-7 rounded-lg bg-sky-50 text-sky-600 grid place-items-center ring-1 ring-inset ring-sky-600/10 shrink-0">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>
+          </div>
+          <div class="min-w-0">
+            <div class="text-[12.5px]"><span class="font-medium">Redis / test</span> <span class="text-zinc-500">从 prod 同步</span></div>
+            <div class="text-[11.5px] text-zinc-400 mono truncate">3 个变量已对齐</div>
+          </div>
+          <span class="ml-auto shrink-0 text-[11.5px] text-zinc-400 tabnum">2 小时前</span>
+        </div>
+        <div class="flex items-center gap-3 px-4 h-[54px] hover:bg-zinc-50/70">
+          <div class="size-7 rounded-lg bg-red-50 text-red-600 grid place-items-center ring-1 ring-inset ring-red-600/10 shrink-0">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 12h14"/></svg>
+          </div>
+          <div class="min-w-0">
+            <div class="text-[12.5px]"><span class="font-medium">MySQL / dev</span> <span class="text-zinc-500">删了一个变量</span></div>
+            <div class="text-[11.5px] text-zinc-400 mono truncate">MYSQL_DATABASE</div>
+          </div>
+          <span class="ml-auto shrink-0 text-[11.5px] text-zinc-400 tabnum">3 天前</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="rounded-xl border border-zinc-200 bg-white shadow-[0_1px_2px_rgba(0,0,0,.04)] p-4 flex flex-col">
+      <div class="flex items-center gap-2">
+        <div class="size-7 rounded-lg bg-zinc-100 text-zinc-500 grid place-items-center">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16M4 12h16M4 19h10"/></svg>
+        </div>
+        <h2 class="text-[13px] font-semibold">基线是 prod</h2>
+        <span class="ml-auto text-[11.5px] text-zinc-400">2 小时前记的</span>
